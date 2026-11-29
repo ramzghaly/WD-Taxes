@@ -91,6 +91,8 @@ td.nw{white-space:nowrap}
 .pr{display:flex;gap:6px;min-width:300px}.pr label{flex:1;display:flex;flex-direction:column;font-size:12px;color:var(--mute);font-weight:700}
 tr.new input,tr.new select{width:100%;min-height:40px;border:1px solid var(--line);border-radius:6px;padding:0 8px;background:var(--panel);font-size:16px}
 .files a{color:var(--brick);font-weight:700;margin-inline-end:8px;white-space:nowrap}
+.fitem{display:inline-flex;align-items:center;gap:2px;margin-inline-end:8px;white-space:nowrap}.fitem a{margin-inline-end:0!important}
+.fx{border:1px solid var(--line);background:var(--panel);color:var(--brick);border-radius:50%;width:26px;height:26px;min-width:26px;cursor:pointer;font-size:12px;font-weight:800;line-height:1;padding:0}.fx:hover{background:var(--brick);color:#fff}.fx.sure{background:var(--brick);color:#fff;width:auto;border-radius:12px;padding:0 8px}
 .fbtn{display:inline-flex;align-items:center;min-height:36px;padding:0 10px;border:1px dashed var(--mute);border-radius:6px;cursor:pointer;font-size:14px;white-space:nowrap}
 .fbtn input{display:none}
 .x{border:0;background:none;color:var(--brick);font-weight:800;cursor:pointer;min-height:36px;min-width:36px;font-size:15px}
@@ -480,8 +482,15 @@ const mine=a=>{const S=selCos();return a.filter(r=>S.includes(r.company))};
 
 function totals(){let a=0,p=0;mine(L).forEach(r=>a+=+r.amount||0);mine(P).forEach(r=>p+=+r.amount||0);return{a,p,b:a-p}}
 
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-frm]');if(!b)return;e.preventDefault();e.stopPropagation();
+  const kind=b.dataset.frm;if(!can(kind,'edit')){toast('مالكش صلاحية تعديل');return}
+  if(!b.classList.contains('sure')){b.classList.add('sure');b.textContent='إلغاء؟';setTimeout(()=>{if(b.isConnected){b.classList.remove('sure');b.textContent='✕'}},3500);return}
+  const row=(kind==='pay'?P:L).find(x=>x.id===b.dataset.id);if(!row)return;const f=(row.files||[]).find(x=>x.id===b.dataset.fid);b.disabled=true;
+  try{const{id:_i,...body}=row;await db.collection(kind==='pay'?'payments':'liabilities').doc(row.id).set(await enc({...body,files:(row.files||[]).filter(x=>x.id!==b.dataset.fid)}));
+    try{const m=await db.doc('files/'+b.dataset.fid).get();const n=m.exists?(m.data().n||0):0;for(let i=0;i<n;i++)await db.doc('fchunks/'+b.dataset.fid+'_'+i).delete();await db.doc('files/'+b.dataset.fid).delete()}catch(x){}
+    toast('اتلغى المرفق ✔');logAct('إلغاء مرفق',(kind==='pay'?'سداد: ':'تسجيل: ')+rowDesc(row)+' | '+(f&&f.name||''),row.company)}catch(err){b.disabled=false;toast('مقدرتش ألغي المرفق')}},true);
 const fLink=(x,i)=>`<a href="#" data-file="${esc(x.id)}" data-fname="${esc(x.name||'')}">${esc(x.name||('مرفق '+(i+1)))}</a>`;
-function filesCell(r,kind){const f=(r.files||[]).map(fLink).join('');
+function filesCell(r,kind){const ce=DEK&&can(kind,'edit');const f=(r.files||[]).map((x,i)=>`<span class="fitem">${fLink(x,i)}${ce?`<button class="fx" data-frm="${kind}" data-id="${esc(r.id)}" data-fid="${esc(x.id)}" title="إلغاء المرفق" aria-label="إلغاء المرفق">✕</button>`:''}</span>`).join('');
   const up=DEK&&can(kind,'edit')?`<label class="fbtn">+ إرفاق<input type="file" data-up="${kind}" data-id="${esc(r.id)}"></label>`:'';return `<span class="files">${f}</span>${up}`}
 
 const liabLbl=l=>`${l.type} / ${perLbl(l.period,l.periodTo)}`;
