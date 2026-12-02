@@ -113,6 +113,8 @@ dialog h3{margin:0 0 12px;font-size:22px}
 .addrow{display:flex;gap:8px}.addrow input{flex:1;min-height:44px;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--panel);font-size:16px}
 .status{font-size:13px;color:var(--mute);margin-inline-start:8px}
 [hidden]{display:none!important}
+.linkbtn{background:none;border:0;color:var(--brick);font-weight:700;cursor:pointer;margin-top:12px;font-size:15px;text-decoration:underline;min-height:40px}
+#fsBan{position:fixed;inset-inline:16px;bottom:16px;z-index:40;background:var(--ink);color:var(--bg);border-radius:10px;padding:12px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;box-shadow:4px 4px 0 var(--brick)}
 #gate{position:fixed;inset:0;z-index:50;background:var(--ink);display:grid;place-items:center;padding:16px}
 .gcard{background:var(--panel);border-radius:10px;padding:30px;width:min(420px,100%);box-shadow:8px 8px 0 var(--brick)}
 .gcard label.rm{flex-direction:row;align-items:center;gap:8px;color:var(--ink);cursor:pointer}.gcard label.rm input{min-height:0;width:20px;height:20px}
@@ -136,14 +138,14 @@ body.locked .top .co,body.locked main{visibility:hidden}
 /* ربط سيستم الضرائب بـ Firebase */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { initializeFirestore, doc, collection, getDoc, getDocs, setDoc, deleteDoc, addDoc, onSnapshot, query, limit, orderBy } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
-import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, setPersistence, browserSessionPersistence, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 const CFG={apiKey:"AIzaSyDuNwyWK67o9vp4hh7eGUh2t2Io1oeDeZA",authDomain:"wd-taxes.firebaseapp.com",projectId:"wd-taxes",storageBucket:"wd-taxes.firebasestorage.app",messagingSenderId:"223468401362",appId:"1:223468401362:web:a6947dddea42d73422b30b"};
 async function detectDb(){for(const id of ["(default)","default"]){try{const r=await fetch("https://firestore.googleapis.com/v1/projects/"+CFG.projectId+"/databases/"+id+"/documents/sec?pageSize=1&key="+CFG.apiKey);if(r.status!==404)return id}catch(e){}}return "(default)"}
 try{
   if(!CFG.projectId)throw new Error("لسه مفيش إعدادات Firebase في الملف");
   const app=initializeApp(CFG);const DBID=await detectDb();
   let fs;try{fs=initializeFirestore(app,{ignoreUndefinedProperties:true,experimentalForceLongPolling:true,experimentalAutoDetectLongPolling:false},DBID)}catch(e){fs=initializeFirestore(app,{ignoreUndefinedProperties:true},DBID)}
-  const auth=getAuth(app);try{await setPersistence(auth,browserSessionPersistence)}catch(e){}
+  const auth=getAuth(app);auth.languageCode='ar';try{await setPersistence(auth,browserSessionPersistence)}catch(e){}
   const wD=s=>({id:s.id,exists:s.exists(),data:()=>s.data(),metadata:{fromCache:s.metadata.fromCache,hasPendingWrites:s.metadata.hasPendingWrites}});
   const wQ=s=>({docs:s.docs.map(wD),size:s.size,empty:s.empty,metadata:{fromCache:s.metadata.fromCache}});
   const dref=r=>({id:r.id,path:r.path,get:async()=>wD(await getDoc(r)),set:d=>setDoc(r,d),update:d=>setDoc(r,d,{merge:true}),delete:()=>deleteDoc(r),onSnapshot:(n,e)=>onSnapshot(r,s=>n(wD(s)),e)});
@@ -156,7 +158,7 @@ try{
     signIn:(e,p)=>signInWithEmailAndPassword(auth,e,p),
     createUser:(e,p)=>createUserWithEmailAndPassword(auth,e,p),
     createSecondary:async(e,p)=>{sec=sec||initializeApp(CFG,"sec");const a2=getAuth(sec);try{await createUserWithEmailAndPassword(a2,e,p)}finally{try{await signOut(a2)}catch(x){}}},
-    signOut:()=>signOut(auth),current:()=>auth.currentUser,DBID,projectId:CFG.projectId});
+    signOut:()=>signOut(auth),sendReset:e=>sendPasswordResetEmail(auth,e),current:()=>auth.currentUser,DBID,projectId:CFG.projectId});
 }catch(e){window.__fbResolve({error:e})}
 </script>
 </head>
@@ -195,6 +197,8 @@ try{
     <div class="ph"><h2>الرقابة الداخلية</h2><div class="acts"><button class="btn" data-go="home">رجوع</button></div></div>
     <div class="tabs" role="tablist"><button class="btn" data-st="users" aria-selected="true">المستخدمين والصلاحيات</button><button class="btn" data-st="log" aria-selected="false">سجل الحركات</button><button class="btn" data-st="bk" aria-selected="false">النسخ الاحتياطي</button></div>
     <div id="st-users">
+      <div class="card" id="recCard" hidden><h3>إيميل استرجاع باسورد المالك</h3><p class="note">لو نسيت الباسورد، زرار "نسيت الباسورد؟" في شاشة الدخول بيبعت لينك على الإيميل ده تعمل منه باسورد جديد.</p>
+        <div class="addrow"><input type="email" id="recEmail" dir="ltr" placeholder="name@example.com"><button class="btn pri" id="recSave">حفظ الإيميل</button></div><p class="note" id="recNow"></p></div>
       <div class="card"><h3 id="uTitle">إضافة مستخدم</h3>
         <div class="grid3"><label>الاسم<input id="uName"></label><label>اسم الدخول<input id="uU" autocomplete="off" dir="ltr"></label><label>كلمة السر<input id="uP" type="password" autocomplete="new-password" placeholder="8 حروف على الأقل"></label></div>
         <label class="chk"><input type="checkbox" id="uActive" checked> الحساب مفعّل</label>
@@ -215,6 +219,8 @@ try{
         <div class="addrow"><input type="file" id="bkFile" accept=".json,application/json"><input type="password" id="bkP2" placeholder="كلمة سر النسخة"><button class="btn" id="bkRead">قراءة النسخة</button></div><div id="bkInfo"></div></div>
       <div class="card"><h3>النسخ اليومية التلقائية</h3><p class="note">السيستم بياخد نسخة مشفرة لوحده كل يوم أول ما حد يدخل، وبيحتفظ بآخر 14 يوم.</p>
         <button class="btn" id="bkList">عرض النسخ اليومية</button><div id="bkDaily"></div></div>
+      <div class="card" id="fsCard"><h3>النسخة الليلية على الجهاز — 10 مساءً</h3><p class="note">كل يوم الساعة 10 بالليل السيستم بيحفظ نسخة كاملة متشفرة (البيانات والمرفقات) في الفولدر اللي تختاره على الجهاز ده، طالما السيستم مفتوح وانت داخل. لو كان مقفول، النسخة بتتعمل أول ما تدخل بعدها. شغال على Chrome / Edge على الكمبيوتر.</p>
+        <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="fsPick">اختار الفولدر</button><button class="btn pri" id="fsNow">اعمل نسخة دلوقتي</button></div><p class="note" id="fsStat"></p></div>
     </div>
   </section>
 
@@ -262,7 +268,14 @@ try{
     <label>الاسم<input id="sN"></label><label>اسم الدخول<input id="sU" dir="ltr" autocomplete="username"></label><label>كلمة السر<input id="sP" type="password" autocomplete="new-password"></label><label>تأكيد كلمة السر<input id="sP2" type="password" autocomplete="new-password"></label><button class="btn pri" type="submit">إنشاء حساب المالك</button></form>
   <p id="gMsg" class="note">جاري التحميل…</p>
   <button class="btn ghost" id="gInst" hidden>تنزيل كـ App</button>
+  <button type="button" class="linkbtn" id="fpOpen">نسيت الباسورد؟</button>
 </div></div>
+<dialog id="fpDlg"><h3>نسيت باسورد المالك</h3>
+  <p class="note">الباسورد مش متخزن في أي مكان علشان التشفير، فمفيش حد يقدر يبعته. اللي هيحصل إن لينك هيوصلك على إيميل الاسترجاع تعمل منه باسورد جديد.</p>
+  <b>1) ابعت اللينك</b><div class="addrow" style="margin:6px 0 14px"><input type="email" id="fpEmail" dir="ltr" placeholder="إيميل الاسترجاع"><button class="btn pri" id="fpSend">ابعت اللينك</button></div>
+  <b>2) بعد ما تعمل الباسورد الجديد من اللينك، اكتبه هنا</b><div class="grid3" style="grid-template-columns:1fr;margin-top:6px"><label>الباسورد الجديد (8 حروف على الأقل)<input type="password" id="fpPass" autocomplete="new-password"></label></div>
+  <div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" id="fpDo">ادخل بالباسورد الجديد</button><button class="btn" id="fpClose">إغلاق</button></div><p class="note" id="fpMsg"></p></dialog>
+<div id="fsBan" hidden><span>محتاج إذنك علشان أحفظ نسخة الليلة في فولدر النسخ</span><button class="btn pri" id="fsAllow">اسمح واحفظ</button></div>
 <dialog id="pwDlg"><h3>تغيير كلمة السر</h3><div class="grid3" style="grid-template-columns:1fr"><label>كلمة السر الحالية<input type="password" id="pw0"></label><label>كلمة السر الجديدة<input type="password" id="pw1"></label><label>تأكيد<input type="password" id="pw2"></label></div><div class="acts" style="margin-top:12px;display:flex;gap:8px"><button class="btn pri" id="pwSave">حفظ</button><button class="btn" id="pwClose">إغلاق</button></div></dialog>
 <div id="pop" hidden></div><div id="msp" hidden></div>
 <div id="ov" hidden><div class="ovbar"><b id="ovT"></b><div class="acts" id="ovA"></div></div><div class="ovbody"><div id="paper"></div></div></div>
@@ -328,7 +341,7 @@ let idleT=null;const IDLE=20*60*1000;
 function bumpIdle(){if(!me)return;clearTimeout(idleT);idleT=setTimeout(()=>logout('خروج تلقائي (عدم نشاط 20 دقيقة)'),IDLE)}
 ['click','keydown','pointermove','touchstart'].forEach(ev=>document.addEventListener(ev,bumpIdle,{passive:true}));
 async function logout(why){if(me)await logAct('خروج',why||'');stopData();try{await FB.signOut()}catch(e){}me=null;DEK=null;rawDek=null;mySec=null;raw.L=[];raw.P=[];raw.log=[];loaded.L=loaded.P=false;dcache.clear();L=[];P=[];LOG=[];clearTimeout(idleT);
-  if(!$('#lRm').checked)$('#lP').value='';ed={reg:null,pay:null};['#tReg','#tPay','#tRep','#tLog','#uList','#eReg','#ePay','#bkInfo','#bkDaily'].forEach(x=>$(x).innerHTML='');document.body.classList.add('locked');showGate();rmLoad();render()}
+  if(!$('#lRm').checked)$('#lP').value='';ed={reg:null,pay:null};['#tReg','#tPay','#tRep','#tLog','#uList','#eReg','#ePay','#bkInfo','#bkDaily'].forEach(x=>$(x).innerHTML='');$('#fsBan').hidden=true;$('#recEmail').value='';document.body.classList.add('locked');showGate();rmLoad();render()}
 let fails=0,lockUntil=0;
 /* تذكرني: اسم الدخول وكلمة السر متشفرين بمفتاح محفوظ في المتصفح ده بس (مش قابل للاستخراج) */
 function rmKey(){return new Promise(res=>{try{const q=indexedDB.open('taxes_rm',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onerror=()=>res(null);
@@ -347,7 +360,7 @@ function showGate(){$('#gate').hidden=false;
   if(!$('#fLogin').hidden)setTimeout(()=>$('#lU').focus(),50)}
 async function enter(u){me=u;startData();document.body.classList.remove('locked');$('#gate').hidden=true;fails=0;
   coOpts();applyPerms();bumpIdle();await refresh();if(view!=='home'&&!(view==='sec'?anySec():can(view,'view')))go('home');
-  await logAct('دخول','');setTimeout(dailyBackup,4000)}
+  await logAct('دخول','');setTimeout(dailyBackup,4000);setTimeout(autoCheck,8000)}
 $('#fLogin').onsubmit=async e=>{e.preventDefault();
   if(Date.now()<lockUntil){$('#gMsg').textContent='محاولات كتير غلط — استنى دقيقة.';return}
   const un=$('#lU').value.trim().toLowerCase(), pw=$('#lP').value, u=(USERS||[]).find(x=>x.u===un);
@@ -383,7 +396,7 @@ let st='users', uEdit=null;
 function secRender(){if(st==='log'||can('sec','log'))startLog();
   const first=[['users','users'],['log','log'],['bk','backup']].find(([t,a])=>can('sec',a));if(!can('sec',st==='bk'?'backup':st)&&first)st=first[0];
   $$('[data-st]').forEach(b=>b.setAttribute('aria-selected',b.dataset.st===st));['users','log','bk'].forEach(t=>$('#st-'+t).hidden=t!==st);
-  if(st==='users')usersRender();if(st==='log')logRender()}
+  if(st==='users'){usersRender();$('#recCard').hidden=!(me&&me.role==='owner');recLoad()}if(st==='log')logRender();if(st==='bk')fsStat()}
 function permGrid(p){$('#uPerms').innerHTML=`<thead><tr><th>الشاشة</th>${ALLA.map(a=>`<th>${ACT[a]}</th>`).join('')}</tr></thead><tbody>${PERMS.map(([k,l,acts])=>`<tr><td>${l}</td>${ALLA.map(a=>`<td>${acts.includes(a)?`<input type="checkbox" data-pk="${k}" data-pa="${a}" ${p&&p[k]&&p[k][a]?'checked':''}>`:''}</td>`).join('')}</tr>`).join('')}</tbody>`}
 function usersRender(){
   if(!uEdit&&!$('#uPerms').innerHTML)permGrid({});
@@ -424,11 +437,16 @@ let pending=null;
 function showPending(src){$('#bkInfo').innerHTML=`<div class="card" style="margin-top:10px;border-color:var(--brick)"><b>${esc(src)}</b><p>الشركات: ${pending.cfg?.companies?.length||0} · التسجيل: ${pending.L.length} · السداد: ${pending.P.length} · تاريخ النسخة: ${esc(new Date(pending.at).toLocaleString('en-GB'))}</p><button class="btn pri" id="bkApply">استبدال البيانات الحالية بالنسخة دي</button> <button class="btn" id="bkNo">إلغاء</button></div>`;
   $('#bkNo').onclick=()=>{pending=null;$('#bkInfo').innerHTML=''};
   $('#bkApply').onclick=async e=>{const b=e.target;if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='متأكد؟ اضغط تاني للاستبدال';return}b.disabled=true;b.textContent='جاري الاستعادة…';await applyBackup(src)}}
-$('#bkRead').onclick=async()=>{const f=$('#bkFile').files[0],pw=$('#bkP2').value;if(!f||!pw){toast('اختار الملف واكتب كلمة السر');return}
-  try{const j=JSON.parse(await f.text());if(j.app!=='taxes-backup')throw 0;const d=JSON.parse(tdc.decode(await aesD(await kek(pw,ub64(j.salt)),{iv:j.iv,ct:j.ct})));if(!Array.isArray(d.L)||!Array.isArray(d.P))throw 0;pending=d;showPending('نسخة من ملف: '+f.name)}
+$('#bkRead').onclick=async()=>{const f=$('#bkFile').files[0],pw=$('#bkP2').value;if(!f){toast('اختار ملف النسخة');return}
+  try{const j=JSON.parse(await f.text());
+    if(j.app==='wd-taxes-auto-backup'){const sm=(j.docs.settings||[]).find(x=>x.id==='main');if(sm&&sm.d.e){try{await aesD(DEK,{iv:sm.d.iv,ct:sm.d.e})}catch(e){toast('النسخة دي متشفرة بمفتاح سيستم تاني');return}}
+      pending={raw:j.docs,at:Date.parse(j.at)||Date.now(),cfg:null,L:j.docs.liabilities||[],P:j.docs.payments||[]};showPending('نسخة ليلية: '+f.name);return}
+    if(j.app!=='taxes-backup')throw 0;if(!pw){toast('اكتب كلمة سر النسخة');return}const d=JSON.parse(tdc.decode(await aesD(await kek(pw,ub64(j.salt)),{iv:j.iv,ct:j.ct})));if(!Array.isArray(d.L)||!Array.isArray(d.P))throw 0;pending=d;showPending('نسخة من ملف: '+f.name)}
   catch(e){toast('الملف مش نسخة صحيحة أو كلمة السر غلط')}};
 async function applyBackup(src){
   try{for(const x of raw.L)await db.collection('liabilities').doc(x.id).delete();for(const x of raw.P)await db.collection('payments').doc(x.id).delete();
+    if(pending.raw){for(const c of ['liabilities','payments','settings','files','fchunks'])for(const x of (pending.raw[c]||[]))await db.collection(c).doc(x.id).set(x.d);
+      await logAct('استعادة نسخة احتياطية',`${src} — ${pending.L.length} تسجيل، ${pending.P.length} سداد`);toast('اتسترجعت ✔');pending=null;$('#bkInfo').innerHTML='';return}
     for(const x of pending.L){const{id,...b}=x;await db.collection('liabilities').doc(id).set(await enc(b))}
     for(const x of pending.P){const{id,...b}=x;await db.collection('payments').doc(id).set(await enc(b))}
     if(pending.cfg)await db.doc('settings/main').set(await enc({companies:pending.cfg.companies||[],types:pending.cfg.types||DEF_TYPES}));
@@ -445,6 +463,52 @@ $('#bkList').onclick=async()=>{$('#bkDaily').innerHTML='<p class="note">جاري
     $('#bkDaily').innerHTML=rows.length?`<div class="sheet" style="margin-top:10px"><table><thead><tr><th>اليوم</th><th>التسجيل</th><th>السداد</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.id)}</td><td>${r.o.L.length}</td><td>${r.o.P.length}</td><td><button class="btn" data-rs="${esc(r.id)}">استعادة</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="note">لسه مفيش نسخ يومية.</p>';
     $$('[data-rs]').forEach(b=>b.onclick=()=>{pending=rows.find(r=>r.id===b.dataset.rs).o;showPending('نسخة يوم '+b.dataset.rs);$('#bkInfo').scrollIntoView({behavior:'smooth',block:'center'})})}
   catch(e){$('#bkDaily').innerHTML='<p class="note">مقدرتش أجيب النسخ.</p>'}};
+
+/* ---------- استرجاع باسورد المالك ---------- */
+async function recLoad(){if(!me||me.role!=='owner')return;try{const d=await db.doc('sec/recovery').get();$('#recNow').textContent=d.exists?'الإيميل المسجل: '+d.data().email:'لسه مفيش إيميل استرجاع.';if(d.exists&&!$('#recEmail').value)$('#recEmail').value=d.data().email}catch(e){$('#recNow').textContent='مقدرتش أقرا الإيميل — اتأكد إن قواعد الأمان الجديدة اتنشرت.'}}
+$('#recSave').onclick=async()=>{const em=$('#recEmail').value.trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){toast('اكتب إيميل صحيح');return}if(!me||me.role!=='owner'||!mySec)return;
+  $('#recSave').disabled=true;try{try{await FB.createSecondary(em,newSecret())}catch(err){if(!(err&&err.code==='auth/email-already-in-use'))throw err}
+    await db.doc('sec/recovery').set({v:1,email:em,ownerId:me.id,dek:b64(rawDek),sec:mySec,at:Date.now()});toast('اتحفظ ✔');logAct('تسجيل إيميل استرجاع',em);recLoad()}catch(err){toast(fbErr(err))}$('#recSave').disabled=false};
+$('#fpOpen').onclick=()=>{$('#fpMsg').textContent='';$('#fpPass').value='';$('#fpDlg').showModal()};$('#fpClose').onclick=()=>$('#fpDlg').close();
+$('#fpSend').onclick=async()=>{const em=$('#fpEmail').value.trim().toLowerCase();if(!em){$('#fpMsg').textContent='اكتب إيميل الاسترجاع.';return}
+  try{await FB.sendReset(em);$('#fpMsg').textContent='لو الإيميل ده هو المسجل، هيوصلك لينك خلال دقايق (بص في الـ Spam كمان). اعمل منه باسورد جديد وارجع هنا للخطوة 2.'}catch(err){$('#fpMsg').textContent=err&&err.code==='auth/user-not-found'?'الإيميل ده مش مسجل كإيميل استرجاع.':fbErr(err)}};
+$('#fpDo').onclick=async()=>{const em=$('#fpEmail').value.trim().toLowerCase(),pw=$('#fpPass').value;if(!em||pw.length<8){$('#fpMsg').textContent='اكتب الإيميل والباسورد الجديد (8 حروف على الأقل).';return}
+  $('#fpMsg').textContent='جاري التحقق…';
+  try{await FB.signIn(em,pw)}catch(err){$('#fpMsg').textContent='الإيميل أو الباسورد الجديد غلط — اتأكد إنك عملت الباسورد من اللينك.';return}
+  let rec;try{const d=await db.doc('sec/recovery').get();if(!d.exists)throw 0;rec=d.data()}catch(e){try{await FB.signOut()}catch(x){}$('#fpMsg').textContent='مفيش بيانات استرجاع للإيميل ده.';return}
+  try{await FB.signOut()}catch(x){}
+  const owner=(USERS||[]).find(x=>x.id===rec.ownerId&&x.role==='owner');if(!owner){$('#fpMsg').textContent='مش لاقي حساب المالك.';return}
+  try{await FB.signIn(emailOf(owner.u),rec.sec)}catch(err){$('#fpMsg').textContent=fbErr(err);return}
+  rawDek=ub64(rec.dek);mySec=rec.sec;DEK=await crypto.subtle.importKey('raw',rawDek,'AES-GCM',false,['encrypt','decrypt']);
+  try{const w=await wrapFor(pw,mySec);const list=USERS.map(x=>x.id===owner.id?{...x,...w}:x);await saveUsers(list);USERS=list;rmClear();$('#fpDlg').close();
+    await enter(list.find(x=>x.id===owner.id));logAct('استرجاع باسورد المالك','من إيميل الاسترجاع '+em);toast('الباسورد الجديد اتفعّل ✔ ادخل بيه بعد كده')}catch(err){$('#fpMsg').textContent=fbErr(err)}};
+
+/* ---------- النسخة الليلية على الجهاز ---------- */
+const FS_OK=typeof window.showDirectoryPicker==='function';
+function kv(op,key,val){return new Promise(res=>{try{const q=indexedDB.open('taxes_rm',1);q.onupgradeneeded=()=>q.result.createObjectStore('k');q.onerror=()=>res(null);
+  q.onsuccess=()=>{const t=q.result.transaction('k',op==='get'?'readonly':'readwrite'),st=t.objectStore('k'),g=op==='get'?st.get(key):st.put(val,key);g.onsuccess=()=>res(op==='get'?g.result:true);g.onerror=()=>res(null)}}catch(e){res(null)}})}
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}}, lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const dayOf=d=>new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+function dueDay(){const n=new Date();if(n.getHours()>=22)return dayOf(n);const y=new Date(n);y.setDate(y.getDate()-1);return dayOf(y)}
+async function fsStat(){if(!FS_OK){$('#fsStat').textContent='المتصفح ده مش بيدعم الحفظ في فولدر — استخدم Chrome أو Edge على الكمبيوتر.';$('#fsPick').disabled=$('#fsNow').disabled=true;return}
+  const h=await kv('get','dir');const last=lsGet('wdtax_auto_at');let perm='';if(h){try{perm=await h.queryPermission({mode:'readwrite'})}catch(e){}}
+  $('#fsStat').textContent=(h?'الفولدر: '+h.name+(perm==='granted'?' ✔':' (محتاج إذن)'):'لسه مختارتش فولدر.')+(last?' · آخر نسخة: '+new Date(+last).toLocaleString('en-GB'):'')}
+$('#fsPick').onclick=async()=>{try{const h=await window.showDirectoryPicker({id:'wd-taxes-backup',mode:'readwrite'});await kv('put','dir',h);toast('اتحفظ الفولدر ✔');fsStat();autoCheck()}catch(e){}};
+async function rawCol(c){const s=await db.collection(c).get();return s.docs.map(d=>({id:d.id,d:d.data()}))}
+async function fullBackup(){const docs={};for(const c of ['settings','liabilities','payments','files','fchunks','log'])docs[c]=await rawCol(c);
+  return{app:'wd-taxes-auto-backup',v:1,at:new Date().toISOString(),users:UDOC,docs}}
+async function writeBackup(h,manual){const data=await fullBackup(),name='taxes-backup-'+dayOf(new Date())+'.json';
+  const fh=await h.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(JSON.stringify(data));await w.close();
+  lsSet('wdtax_auto_at',String(Date.now()));if(!manual)lsSet('wdtax_auto_day',dueDay());
+  logAct(manual?'نسخة يدوية على الجهاز':'نسخة ليلية على الجهاز',name+' — '+data.docs.liabilities.length+' تسجيل، '+data.docs.payments.length+' سداد، '+data.docs.files.length+' مرفق');fsStat();return name}
+let autoBusy=false;
+async function autoCheck(){if(!FS_OK||autoBusy||!me||!DEK||!can('sec','backup')||!loaded.L||!loaded.P)return;if((lsGet('wdtax_auto_day')||'')>=dueDay())return;
+  const h=await kv('get','dir');if(!h)return;let perm='prompt';try{perm=await h.queryPermission({mode:'readwrite'})}catch(e){}
+  if(perm!=='granted'){$('#fsBan').hidden=false;return}
+  autoBusy=true;try{const n=await writeBackup(h,false);toast('اتعملت نسخة الليلة ✔ '+n)}catch(e){toast('النسخة الليلية ما اتعملتش')}autoBusy=false}
+$('#fsAllow').onclick=async()=>{const h=await kv('get','dir');if(!h){$('#fsBan').hidden=true;return}try{if(await h.requestPermission({mode:'readwrite'})==='granted'){$('#fsBan').hidden=true;await autoCheck()}}catch(e){}};
+$('#fsNow').onclick=async()=>{let h=await kv('get','dir');if(!h){toast('اختار الفولدر الأول');return}try{if(await h.requestPermission({mode:'readwrite'})!=='granted')return;$('#fsNow').disabled=true;const n=await writeBackup(h,true);toast('اتحفظت ✔ '+n)}catch(e){toast('مقدرتش أحفظ النسخة')}$('#fsNow').disabled=false};
+setInterval(autoCheck,60000);
 
 /* ---------- App ---------- */
 function drawIcon(){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#151312';x.fillRect(0,0,256,256);x.fillStyle='#c8371e';x.fillRect(28,28,200,200);x.fillStyle='#fff';x.font='bold 150px Cairo, Tahoma, sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('ض',128,140);return c.toDataURL('image/png')}
