@@ -201,9 +201,9 @@ try{
         <div class="addrow"><input type="email" id="recEmail" dir="ltr" placeholder="name@example.com"><button class="btn pri" id="recSave">حفظ الإيميل</button></div><p class="note" id="recNow"></p></div>
       <div class="card"><h3 id="uTitle">إضافة مستخدم</h3>
         <div class="grid3"><label>الاسم<input id="uName"></label><label>اسم الدخول<input id="uU" autocomplete="off" dir="ltr"></label><label>كلمة السر<input id="uP" type="password" autocomplete="new-password" placeholder="8 حروف على الأقل"></label></div>
-        <label class="chk"><input type="checkbox" id="uActive" checked> الحساب مفعّل</label>
+        <div id="uPermsWrap"><label class="chk"><input type="checkbox" id="uActive" checked> الحساب مفعّل</label>
         <b>الشركات المسموحة</b> <span class="note">(لو مفيش اختيار = كل الشركات)</span><div id="uCos" class="chips"></div>
-        <b>الصلاحيات</b><div class="sheet"><table id="uPerms"></table></div>
+        <b>الصلاحيات</b><div class="sheet"><table id="uPerms"></table></div></div>
         <div class="acts" style="margin-top:12px"><button class="btn pri" id="uSave">حفظ المستخدم</button><button class="btn" id="uCancel" hidden>إلغاء التعديل</button></div></div>
       <div class="sheet" style="margin-top:16px"><table id="uList"></table></div>
     </div>
@@ -303,7 +303,7 @@ async function kek(pass,salt){const k=await crypto.subtle.importKey('raw',te.enc
 async function aesE(key,u8){const iv=rnd(12);const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,u8);return{iv:b64(iv),ct:b64(new Uint8Array(ct))}}
 async function aesD(key,o){return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(o.iv)},key,ub64(o.ct)))}
 let DEK=null, rawDek=null, mySec=null, me=null, USERS=null, UDOC={}, usersLoaded=false, LOG=[], isPOwner=true, FB=null, unsubs=[], logUnsub=null, installEvt=null;
-const FB_DOMAIN='users.wd-taxes.app', emailOf=u=>String(u).replace(/[^a-z0-9._-]/gi,c=>'_'+c.charCodeAt(0).toString(16))+'@'+FB_DOMAIN;
+const FB_DOMAIN='users.wd-taxes.app', emailOf=u=>String(u).replace(/[^a-z0-9._-]/gi,c=>'_'+c.charCodeAt(0).toString(16))+'@'+FB_DOMAIN, feOf=x=>x.fe||emailOf(x.u);
 const raw={L:[],P:[],cfg:null,log:[]}, dcache=new Map(), loaded={L:false,P:false};
 async function enc(obj){const o=await aesE(DEK,te.encode(JSON.stringify(obj)));return{e:o.ct,iv:o.iv,v:1}}
 async function dec(id,d){if(!d)return null;if(!d.e)return d;const k=id+'|'+d.iv;if(dcache.has(k))return dcache.get(k);
@@ -324,8 +324,8 @@ const anySec=()=>can('sec','users')||can('sec','log')||can('sec','backup');
 const myCos=()=>me&&me.role!=='owner'&&Array.isArray(me.cos)&&me.cos.length?cfg.companies.filter(c=>me.cos.includes(c)):cfg.companies;
 async function logAct(a,d,co){if(!db||!DEK||!me)return;try{const t=Date.now();await db.collection('log').add({...await enc({t,u:me.u,n:me.name,co:co||company,a,d:d||''}),at:t})}catch(e){}}
 const rowDesc=r=>[r.type,perLbl(r.period,r.periodTo),fmt(r.amount),r.date,r.note].filter(Boolean).join(' | ');
-async function saveUsers(list){const owner=list.find(x=>x.role==='owner');const ok=list.filter(x=>x.role==='owner'||(x.active!==false&&!x.deleted)).map(x=>emailOf(x.u));
-  await db.doc('sec/users').set({v:2,owner:emailOf(owner.u),ok,users:list})}
+async function saveUsers(list){const owner=list.find(x=>x.role==='owner');const ok=list.filter(x=>x.role==='owner'||(x.active!==false&&!x.deleted)).map(feOf);
+  await db.doc('sec/users').set({v:2,owner:feOf(owner),ok,users:list})}
 async function wrapFor(pass,secret){const salt=rnd(16);const w=await aesE(await kek(pass,salt),te.encode(JSON.stringify({dek:b64(rawDek),sec:secret})));return{salt:b64(salt),wrap:w}}
 async function unwrap(u,pass){const b=JSON.parse(tdc.decode(await aesD(await kek(pass,ub64(u.salt)),u.wrap)));return{dek:ub64(b.dek),sec:b.sec}}
 const newSecret=()=>'Tx'+b64(rnd(24));
@@ -367,7 +367,7 @@ $('#fLogin').onsubmit=async e=>{e.preventDefault();
   $('#gMsg').textContent='جاري التحقق…';
   let b;try{if(!u||u.active===false||u.deleted)throw 0;b=await unwrap(u,pw)}
   catch(err){fails++;if(fails>=5){lockUntil=Date.now()+60000;fails=0}$('#gMsg').textContent=u&&(u.active===false||u.deleted)?'الحساب ده موقوف.':'اسم الدخول أو كلمة السر غلط.';return}
-  try{$('#gMsg').textContent='جاري الاتصال…';await FB.signIn(emailOf(u.u),b.sec)}catch(err){$('#gMsg').textContent=fbErr(err);return}
+  try{$('#gMsg').textContent='جاري الاتصال…';await FB.signIn(feOf(u),b.sec)}catch(err){$('#gMsg').textContent=fbErr(err);return}
   rawDek=b.dek;mySec=b.sec;DEK=await crypto.subtle.importKey('raw',rawDek,'AES-GCM',false,['encrypt','decrypt']);$('#gMsg').textContent='';if($('#lRm').checked)rmSave(un,pw);else rmClear();await enter(u)};
 $('#fSetup').onsubmit=async e=>{e.preventDefault();
   const n=$('#sN').value.trim(),un=$('#sU').value.trim().toLowerCase(),p1=$('#sP').value,p2=$('#sP2').value;
@@ -375,7 +375,7 @@ $('#fSetup').onsubmit=async e=>{e.preventDefault();
   $('#gMsg').textContent='جاري التجهيز…';
   rawDek=rnd(32);DEK=await crypto.subtle.importKey('raw',rawDek,'AES-GCM',false,['encrypt','decrypt']);mySec=newSecret();
   try{await FB.createUser(emailOf(un),mySec)}catch(err){$('#gMsg').textContent=fbErr(err);return}
-  const w=await wrapFor(p1,mySec),u={id:'u'+Date.now(),u:un,name:n,role:'owner',active:true,perms:{},cos:[],...w,secE:await enc({sec:mySec}),created:Date.now()};
+  const w=await wrapFor(p1,mySec),u={id:'u'+Date.now(),u:un,fe:emailOf(un),name:n,role:'owner',active:true,perms:{},cos:[],...w,secE:await enc({sec:mySec}),created:Date.now()};
   try{await saveUsers([u]);USERS=[u];
     await db.doc('settings/main').set(await enc({companies:[],types:DEF_TYPES}));
     await enter(u);await logAct('تفعيل السيستم','إنشاء حساب المالك')}catch(err){$('#gMsg').textContent=fbErr(err)}};
@@ -401,24 +401,27 @@ function permGrid(p){$('#uPerms').innerHTML=`<thead><tr><th>الشاشة</th>${A
 function usersRender(){
   if(!uEdit&&!$('#uPerms').innerHTML)permGrid({});
   $('#uCos').innerHTML=cfg.companies.map(c=>`<label><input type="checkbox" value="${esc(c)}" ${uEdit&&(uEdit.cos||[]).includes(c)?'checked':''}> ${esc(c)}</label>`).join('')||'<span class="note">مفيش شركات.</span>';
-  $('#uList').innerHTML=`<thead><tr><th>الاسم</th><th>اسم الدخول</th><th>النوع</th><th>الحالة</th><th>الشركات</th><th></th></tr></thead><tbody>${(USERS||[]).filter(u=>!u.deleted).map(u=>`<tr><td>${esc(u.name)}</td><td dir="ltr" style="text-align:end">${esc(u.u)}</td><td>${u.role==='owner'?'المالك (كل الصلاحيات)':'مستخدم'}</td><td><span class="badge ${u.active===false?'off':''}">${u.active===false?'موقوف':'مفعّل'}</span></td><td>${u.role==='owner'||!(u.cos||[]).length?'الكل':esc(u.cos.join('، '))}</td><td><div class="rowacts">${u.role==='owner'?'':`<button class="x ed" data-ue="${esc(u.id)}">تعديل</button><button class="x" data-ud="${esc(u.id)}">حذف</button>`}</div></td></tr>`).join('')}</tbody>`}
-function uReset(){uEdit=null;$('#uTitle').textContent='إضافة مستخدم';['#uName','#uU','#uP'].forEach(s=>$(s).value='');$('#uU').disabled=false;$('#uP').placeholder='8 حروف على الأقل';$('#uActive').checked=true;$('#uCancel').hidden=true;permGrid({});usersRender()}
+  $('#uList').innerHTML=`<thead><tr><th>الاسم</th><th>اسم الدخول</th><th>النوع</th><th>الحالة</th><th>الشركات</th><th></th></tr></thead><tbody>${(USERS||[]).filter(u=>!u.deleted).map(u=>`<tr><td>${esc(u.name)}</td><td dir="ltr" style="text-align:end">${esc(u.u)}</td><td>${u.role==='owner'?'المالك (كل الصلاحيات)':'مستخدم'}</td><td><span class="badge ${u.active===false?'off':''}">${u.active===false?'موقوف':'مفعّل'}</span></td><td>${u.role==='owner'||!(u.cos||[]).length?'الكل':esc(u.cos.join('، '))}</td><td><div class="rowacts">${u.role==='owner'?(me&&me.role==='owner'?`<button class="x ed" data-ue="${esc(u.id)}">تعديل</button>`:''):`<button class="x ed" data-ue="${esc(u.id)}">تعديل</button><button class="x" data-ud="${esc(u.id)}">حذف</button>`}</div></td></tr>`).join('')}</tbody>`}
+function uReset(){uEdit=null;$('#uTitle').textContent='إضافة مستخدم';['#uName','#uU','#uP'].forEach(s=>$(s).value='');$('#uU').disabled=false;$('#uPermsWrap').hidden=false;$('#uP').placeholder='8 حروف على الأقل';$('#uActive').checked=true;$('#uCancel').hidden=true;permGrid({});usersRender()}
 $('#uCancel').onclick=uReset;
 $('#uSave').onclick=async()=>{
   const n=$('#uName').value.trim(),un=$('#uU').value.trim().toLowerCase(),pw=$('#uP').value;
   if(!n||!un){toast('اكتب الاسم واسم الدخول');return}
   const gone=!uEdit&&(USERS||[]).find(x=>x.u===un&&x.deleted);
-  if(!uEdit&&!gone&&(USERS||[]).some(x=>x.u===un)){toast('اسم الدخول ده موجود');return}
+  if((USERS||[]).some(x=>x.u===un&&!x.deleted&&(!uEdit||x.id!==uEdit.id))||(!uEdit&&!gone&&(USERS||[]).some(x=>x.u===un))){toast('اسم الدخول ده موجود');return}
+  if(!/^[a-z0-9._-]{2,40}$/.test(un)){toast('اسم الدخول: حروف إنجليزي وأرقام و . _ - بس');return}
   if((!uEdit||pw)&&pw.length<8){toast('كلمة السر 8 حروف على الأقل');return}
   const perms={};$$('#uPerms input:checked').forEach(i=>{(perms[i.dataset.pk]=perms[i.dataset.pk]||{})[i.dataset.pa]=true});
   const cos=$$('#uCos input:checked').map(i=>i.value);
-  const base=uEdit||gone;let u=base?{...base,name:n,perms,cos,active:$('#uActive').checked,deleted:false}:{id:'u'+Date.now(),u:un,name:n,role:'user',active:$('#uActive').checked,perms,cos,created:Date.now()};
+  const base=uEdit||gone,isOwn=base&&base.role==='owner';let u=base?{...base,fe:feOf(base),u:un,name:n,perms:isOwn?{}:perms,cos:isOwn?[]:cos,active:isOwn?true:$('#uActive').checked,deleted:false}:{id:'u'+Date.now(),u:un,name:n,role:'user',active:$('#uActive').checked,perms,cos,created:Date.now()};
   let secret=null;
   if(base){const o=base.secE&&await dec('se'+base.id,base.secE);secret=o&&o.sec;if(!secret&&pw){toast('مقدرتش أفك مفتاح المستخدم ده');return}}
-  else{secret=newSecret();try{await FB.createSecondary(emailOf(un),secret)}catch(err){toast(fbErr(err));return}u.secE=await enc({sec:secret})}
+  else{secret=newSecret();let fe=emailOf(un);if((USERS||[]).some(x=>feOf(x)===fe))fe=emailOf(un+'.'+Date.now().toString(36));
+    try{await FB.createSecondary(fe,secret)}catch(err){if(err&&err.code==='auth/email-already-in-use'){fe=emailOf(un+'.'+Date.now().toString(36));try{await FB.createSecondary(fe,secret)}catch(e2){toast(fbErr(e2));return}}else{toast(fbErr(err));return}}
+    u.fe=fe;u.secE=await enc({sec:secret})}
   if(pw)u={...u,...await wrapFor(pw,secret)};
   const list=base?USERS.map(x=>x.id===u.id?u:x):[...USERS,u];
-  try{await saveUsers(list);USERS=list;toast('اتحفظ ✔');logAct(base&&!gone?'تعديل مستخدم':'إضافة مستخدم',`${n} (${un})${pw&&uEdit?' — تغيير كلمة السر':''}${u.active===false?' — موقوف':''}`);uReset()}catch(e){toast('مقدرتش أحفظ')}};
+  try{await saveUsers(list);USERS=list;toast('اتحفظ ✔');logAct(base&&!gone?'تعديل مستخدم':'إضافة مستخدم',`${n} (${un})${base&&base.u!==un?' — اسم الدخول اتغير من '+base.u:''}${pw&&uEdit?' — تغيير كلمة السر':''}${u.active===false?' — موقوف':''}`);if(me&&u.id===me.id){me=u;applyPerms()}uReset()}catch(e){toast('مقدرتش أحفظ')}};
 function logRender(){
   const q=$('#logQ').value.trim().toLowerCase(),f=$('#logF').value,t=$('#logT').value;
   const all=LOG.slice().sort((a,b)=>b.t-a.t);
@@ -482,7 +485,7 @@ $('#fpDo').onclick=async()=>{const em=$('#fpEmail').value.trim().toLowerCase(),p
   let rec;try{const d=await db.doc('sec/recovery').get();if(!d.exists)throw 0;rec=d.data()}catch(e){try{await FB.signOut()}catch(x){}$('#fpMsg').textContent='مفيش بيانات استرجاع للإيميل ده.';return}
   try{await FB.signOut()}catch(x){}
   const owner=(USERS||[]).find(x=>x.id===rec.ownerId&&x.role==='owner');if(!owner){$('#fpMsg').textContent='مش لاقي حساب المالك.';return}
-  try{await FB.signIn(emailOf(owner.u),rec.sec)}catch(err){$('#fpMsg').textContent=fbErr(err);return}
+  try{await FB.signIn(feOf(owner),rec.sec)}catch(err){$('#fpMsg').textContent=fbErr(err);return}
   rawDek=ub64(rec.dek);mySec=rec.sec;DEK=await crypto.subtle.importKey('raw',rawDek,'AES-GCM',false,['encrypt','decrypt']);
   try{const w=await wrapFor(pw,mySec);const list=USERS.map(x=>x.id===owner.id?{...x,...w}:x);await saveUsers(list);USERS=list;rmClear();$('#fpDlg').close();
     await enter(list.find(x=>x.id===owner.id));logAct('استرجاع باسورد المالك','من إيميل الاسترجاع '+em);toast('الباسورد الجديد اتفعّل ✔ ادخل بيه بعد كده')}catch(err){$('#fpMsg').textContent=fbErr(err)}};
@@ -719,7 +722,7 @@ document.addEventListener('click',async e=>{
   const rc=e.target.closest('[data-rmco]');if(rc){cfg.companies=cfg.companies.filter(c=>c!==rc.dataset.rmco);await saveCfg('حذف شركة',rc.dataset.rmco);return}
   const rty=e.target.closest('[data-rmty]');if(rty){cfg.types=cfg.types.filter(c=>c!==rty.dataset.rmty);await saveCfg('حذف نوع ضريبة',rty.dataset.rmty);return}
   const sb=e.target.closest('[data-st]');if(sb){st=sb.dataset.st;secRender();return}
-  const ue=e.target.closest('[data-ue]');if(ue){const u=USERS.find(x=>x.id===ue.dataset.ue);if(!u)return;uEdit=u;$('#uTitle').textContent='تعديل: '+u.name;$('#uName').value=u.name;$('#uU').value=u.u;$('#uU').disabled=true;$('#uP').value='';$('#uP').placeholder='سيبها فاضية لو مش هتغيرها';$('#uActive').checked=u.active!==false;$('#uCancel').hidden=false;permGrid(u.perms||{});usersRender();$('#uTitle').scrollIntoView({behavior:'smooth'});return}
+  const ue=e.target.closest('[data-ue]');if(ue){const u=USERS.find(x=>x.id===ue.dataset.ue);if(!u)return;uEdit=u;$('#uTitle').textContent='تعديل: '+u.name;$('#uName').value=u.name;$('#uU').value=u.u;$('#uU').disabled=false;$('#uPermsWrap').hidden=u.role==='owner';$('#uP').value='';$('#uP').placeholder='سيبها فاضية لو مش هتغيرها';$('#uActive').checked=u.active!==false;$('#uCancel').hidden=false;permGrid(u.perms||{});usersRender();$('#uTitle').scrollIntoView({behavior:'smooth'});return}
   const ud=e.target.closest('[data-ud]');if(ud){if(ud.dataset.sure!=='1'){ud.dataset.sure='1';ud.textContent='متأكد؟';setTimeout(()=>{ud.dataset.sure='';ud.textContent='حذف'},3000);return}
     const u=USERS.find(x=>x.id===ud.dataset.ud);if(!u||u.role==='owner')return;const list=USERS.map(x=>x.id===u.id?{...x,deleted:true,active:false,perms:{}}:x);try{await saveUsers(list);USERS=list;usersRender();logAct('حذف مستخدم',u.name+' ('+u.u+')')}catch(err){toast('مقدرتش أمسح')}return}
 });
