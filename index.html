@@ -494,20 +494,23 @@ async function fsStat(){if(!FS_OK){$('#fsStat').textContent='المتصفح ده
   const h=await kv('get','dir');const last=lsGet('wdtax_auto_at');let perm='';if(h){try{perm=await h.queryPermission({mode:'readwrite'})}catch(e){}}
   $('#fsStat').textContent=(h?'الفولدر: '+h.name+(perm==='granted'?' ✔':' (محتاج إذن)'):'لسه مختارتش فولدر.')+(last?' · آخر نسخة: '+new Date(+last).toLocaleString('en-GB'):'')}
 $('#fsPick').onclick=async()=>{try{const h=await window.showDirectoryPicker({id:'wd-taxes-backup',mode:'readwrite'});await kv('put','dir',h);toast('اتحفظ الفولدر ✔');fsStat();autoCheck()}catch(e){}};
-async function rawCol(c){const s=await db.collection(c).get();return s.docs.map(d=>({id:d.id,d:d.data()}))}
+async function rawCol(c){try{const s=await db.collection(c).get();return s.docs.map(d=>({id:d.id,d:d.data()}))}catch(e){throw new Error('قراية '+c+' من Firebase: '+((e&&e.code)||'')+' '+((e&&e.message)||''))}}
 async function fullBackup(){const docs={};for(const c of ['settings','liabilities','payments','files','fchunks','log'])docs[c]=await rawCol(c);
   return{app:'wd-taxes-auto-backup',v:1,at:new Date().toISOString(),users:UDOC,docs}}
-async function writeBackup(h,manual){const data=await fullBackup(),name='taxes-backup-'+dayOf(new Date())+'.json';
-  const fh=await h.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(JSON.stringify(data));await w.close();
+async function writeBackup(h,manual){const data=await fullBackup(),name='taxes-backup-'+dayOf(new Date())+'.json',txt=JSON.stringify(data);
+  try{const fh=await h.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(txt);await w.close()}
+  catch(e){lastFail={name,txt};throw new Error('الكتابة في الفولدر: '+((e&&e.name)||'')+' '+((e&&e.message)||''))}
   lsSet('wdtax_auto_at',String(Date.now()));if(!manual)lsSet('wdtax_auto_day',dueDay());
   logAct(manual?'نسخة يدوية على الجهاز':'نسخة ليلية على الجهاز',name+' — '+data.docs.liabilities.length+' تسجيل، '+data.docs.payments.length+' سداد، '+data.docs.files.length+' مرفق');fsStat();return name}
-let autoBusy=false;
+let autoBusy=false, lastFail=null;
+function showErr(e){const m=(e&&e.message)||String(e);$('#fsStat').textContent='⚠ '+m;toast('مقدرتش أحفظ النسخة — التفاصيل تحت الزرار');
+  if(lastFail&&downloads){const b=document.createElement('button');b.className='btn';b.textContent='نزّل النسخة كملف بدل كده';b.style.marginTop='8px';b.onclick=()=>downloads.save({filename:lastFail.name,data:new Blob([lastFail.txt],{type:'application/json'})});$('#fsStat').after(b)}}
 async function autoCheck(){if(!FS_OK||autoBusy||!me||!DEK||!can('sec','backup')||!loaded.L||!loaded.P)return;if((lsGet('wdtax_auto_day')||'')>=dueDay())return;
   const h=await kv('get','dir');if(!h)return;let perm='prompt';try{perm=await h.queryPermission({mode:'readwrite'})}catch(e){}
   if(perm!=='granted'){$('#fsBan').hidden=false;return}
-  autoBusy=true;try{const n=await writeBackup(h,false);toast('اتعملت نسخة الليلة ✔ '+n)}catch(e){toast('النسخة الليلية ما اتعملتش')}autoBusy=false}
+  autoBusy=true;try{const n=await writeBackup(h,false);toast('اتعملت نسخة الليلة ✔ '+n)}catch(e){showErr(e)}autoBusy=false}
 $('#fsAllow').onclick=async()=>{const h=await kv('get','dir');if(!h){$('#fsBan').hidden=true;return}try{if(await h.requestPermission({mode:'readwrite'})==='granted'){$('#fsBan').hidden=true;await autoCheck()}}catch(e){}};
-$('#fsNow').onclick=async()=>{let h=await kv('get','dir');if(!h){toast('اختار الفولدر الأول');return}try{if(await h.requestPermission({mode:'readwrite'})!=='granted')return;$('#fsNow').disabled=true;const n=await writeBackup(h,true);toast('اتحفظت ✔ '+n)}catch(e){toast('مقدرتش أحفظ النسخة')}$('#fsNow').disabled=false};
+$('#fsNow').onclick=async()=>{let h=await kv('get','dir');if(!h){toast('اختار الفولدر الأول');return}try{if(await h.requestPermission({mode:'readwrite'})!=='granted')return;$('#fsNow').disabled=true;const n=await writeBackup(h,true);toast('اتحفظت ✔ '+n)}catch(e){showErr(e)}$('#fsNow').disabled=false};
 setInterval(autoCheck,60000);
 
 /* ---------- App ---------- */
