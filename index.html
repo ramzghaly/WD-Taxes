@@ -219,7 +219,7 @@ try{
         <div class="addrow"><input type="file" id="bkFile" accept=".json,application/json"><input type="password" id="bkP2" placeholder="كلمة سر النسخة"><button class="btn" id="bkRead">قراءة النسخة</button></div><div id="bkInfo"></div></div>
       <div class="card"><h3>النسخ اليومية التلقائية</h3><p class="note">السيستم بياخد نسخة مشفرة لوحده كل يوم أول ما حد يدخل، وبيحتفظ بآخر 14 يوم.</p>
         <button class="btn" id="bkList">عرض النسخ اليومية</button><div id="bkDaily"></div></div>
-      <div class="card" id="fsCard"><h3>النسخة الليلية على الجهاز — 10 مساءً</h3><p class="note">كل يوم الساعة 10 بالليل السيستم بيحفظ نسخة كاملة متشفرة (البيانات والمرفقات) في الفولدر اللي تختاره على الجهاز ده، طالما السيستم مفتوح وانت داخل. لو كان مقفول، النسخة بتتعمل أول ما تدخل بعدها. شغال على Chrome / Edge على الكمبيوتر.</p>
+      <div class="card" id="fsCard"><h3>النسخة الليلية على الجهاز — 10 مساءً</h3><p class="note">كل يوم الساعة 10 بالليل السيستم بيحفظ نسخة كاملة متشفرة في الفولدر اللي تختاره على الجهاز ده: ملف البيانات، والمرفقات الجديدة بس في فولدر attachments جواه، طالما السيستم مفتوح وانت داخل. لو كان مقفول، النسخة بتتعمل أول ما تدخل بعدها. شغال على Chrome / Edge على الكمبيوتر.</p>
         <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="fsPick">اختار الفولدر</button><button class="btn pri" id="fsNow">اعمل نسخة دلوقتي</button></div><p class="note" id="fsStat"></p></div>
     </div>
   </section>
@@ -446,6 +446,10 @@ $('#bkRead').onclick=async()=>{const f=$('#bkFile').files[0],pw=$('#bkP2').value
 async function applyBackup(src){
   try{for(const x of raw.L)await db.collection('liabilities').doc(x.id).delete();for(const x of raw.P)await db.collection('payments').doc(x.id).delete();
     if(pending.raw){for(const c of ['liabilities','payments','settings','files','fchunks'])for(const x of (pending.raw[c]||[]))await db.collection(c).doc(x.id).set(x.d);
+      let miss=0;try{const h=await kv('get','dir');const dir=h&&await h.getDirectoryHandle('attachments');
+        for(const f of (pending.raw.files||[])){const ex=await db.doc('fchunks/'+f.id+'_0').get();if(ex.exists)continue;
+          try{const j=JSON.parse(await (await (await dir.getFileHandle(f.id+'.json')).getFile()).text());for(let i=0;i<j.chunks.length;i++)await db.doc('fchunks/'+f.id+'_'+i).set({c:j.chunks[i]})}catch(e){miss++}}}catch(e){miss=-1}
+      if(miss)toast(miss<0?'البيانات اترجعت — المرفقات محتاجة فولدر النسخ (اختاره من النسخة الليلية)':miss+' مرفق مش لاقيه في فولدر attachments');
       await logAct('استعادة نسخة احتياطية',`${src} — ${pending.L.length} تسجيل، ${pending.P.length} سداد`);toast('اتسترجعت ✔');pending=null;$('#bkInfo').innerHTML='';return}
     for(const x of pending.L){const{id,...b}=x;await db.collection('liabilities').doc(id).set(await enc(b))}
     for(const x of pending.P){const{id,...b}=x;await db.collection('payments').doc(id).set(await enc(b))}
@@ -495,13 +499,19 @@ async function fsStat(){if(!FS_OK){$('#fsStat').textContent='المتصفح ده
   $('#fsStat').textContent=(h?'الفولدر: '+h.name+(perm==='granted'?' ✔':' (محتاج إذن)'):'لسه مختارتش فولدر.')+(last?' · آخر نسخة: '+new Date(+last).toLocaleString('en-GB'):'')}
 $('#fsPick').onclick=async()=>{try{const h=await window.showDirectoryPicker({id:'wd-taxes-backup',mode:'readwrite'});await kv('put','dir',h);toast('اتحفظ الفولدر ✔');fsStat();autoCheck()}catch(e){}};
 async function rawCol(c){try{const s=await db.collection(c).get();return s.docs.map(d=>({id:d.id,d:d.data()}))}catch(e){throw new Error('قراية '+c+' من Firebase: '+((e&&e.code)||'')+' '+((e&&e.message)||''))}}
-async function fullBackup(){const docs={};for(const c of ['settings','liabilities','payments','files','fchunks','log'])docs[c]=await rawCol(c);
+async function fullBackup(){const docs={};for(const c of ['settings','liabilities','payments','files','log'])docs[c]=await rawCol(c);
   return{app:'wd-taxes-auto-backup',v:1,at:new Date().toISOString(),users:UDOC,docs}}
+async function writeAttachments(h,files){let dir;try{dir=await h.getDirectoryHandle('attachments',{create:true})}catch(e){throw new Error('إنشاء فولدر المرفقات: '+((e&&e.message)||''))}
+  let added=0;for(const f of files){const nm=f.id+'.json';try{await dir.getFileHandle(nm);continue}catch(e){}
+    const chunks=[];for(let i=0;i<(f.d.n||0);i++){const c=await db.doc('fchunks/'+f.id+'_'+i).get();if(!c.exists)throw new Error('جزء ناقص من مرفق '+f.id);chunks.push(c.data().c)}
+    const fh=await dir.getFileHandle(nm,{create:true}),w=await fh.createWritable();await w.write(JSON.stringify({fid:f.id,chunks}));await w.close();added++}
+  return added}
 async function writeBackup(h,manual){const data=await fullBackup(),name='taxes-backup-'+dayOf(new Date())+'.json',txt=JSON.stringify(data);
   try{const fh=await h.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(txt);await w.close()}
   catch(e){lastFail={name,txt};throw new Error('الكتابة في الفولدر: '+((e&&e.name)||'')+' '+((e&&e.message)||''))}
+  const added=await writeAttachments(h,data.docs.files);
   lsSet('wdtax_auto_at',String(Date.now()));if(!manual)lsSet('wdtax_auto_day',dueDay());
-  logAct(manual?'نسخة يدوية على الجهاز':'نسخة ليلية على الجهاز',name+' — '+data.docs.liabilities.length+' تسجيل، '+data.docs.payments.length+' سداد، '+data.docs.files.length+' مرفق');fsStat();return name}
+  logAct(manual?'نسخة يدوية على الجهاز':'نسخة ليلية على الجهاز',name+' — '+data.docs.liabilities.length+' تسجيل، '+data.docs.payments.length+' سداد، '+data.docs.files.length+' مرفق ('+added+' جديد في فولدر attachments)');fsStat();return name}
 let autoBusy=false, lastFail=null;
 function showErr(e){const m=(e&&e.message)||String(e);$('#fsStat').textContent='⚠ '+m;toast('مقدرتش أحفظ النسخة — التفاصيل تحت الزرار');
   if(lastFail&&downloads){const b=document.createElement('button');b.className='btn';b.textContent='نزّل النسخة كملف بدل كده';b.style.marginTop='8px';b.onclick=()=>downloads.save({filename:lastFail.name,data:new Blob([lastFail.txt],{type:'application/json'})});$('#fsStat').after(b)}}
