@@ -195,7 +195,7 @@ try{
 
   <section id="v-sec" hidden>
     <div class="ph"><h2>الرقابة الداخلية</h2><div class="acts"><button class="btn" data-go="home">رجوع</button></div></div>
-    <div class="tabs" role="tablist"><button class="btn" data-st="users" aria-selected="true">المستخدمين والصلاحيات</button><button class="btn" data-st="log" aria-selected="false">سجل الحركات</button><button class="btn" data-st="bk" aria-selected="false">النسخ الاحتياطي</button></div>
+    <div class="tabs" role="tablist"><button class="btn" data-st="users" aria-selected="true">المستخدمين والصلاحيات</button><button class="btn" data-st="log" aria-selected="false">سجل الحركات</button><button class="btn" data-st="bk" aria-selected="false">النسخ الاحتياطي</button><button class="btn" data-st="enc" aria-selected="false">التشفير</button></div>
     <div id="st-users">
       <div class="card" id="recCard" hidden><h3>إيميل استرجاع باسورد المالك</h3><p class="note">لو نسيت الباسورد، زرار "نسيت الباسورد؟" في شاشة الدخول بيبعت لينك على الإيميل ده تعمل منه باسورد جديد.</p>
         <div class="addrow"><input type="email" id="recEmail" dir="ltr" placeholder="name@example.com"><button class="btn pri" id="recSave">حفظ الإيميل</button></div><p class="note" id="recNow"></p></div>
@@ -211,6 +211,14 @@ try{
       <div class="tbar"><input type="search" class="srch" id="logQ" placeholder="بحث في السجل…"><label class="note">من <input type="date" id="logF" class="srch" style="min-width:0"></label><label class="note">إلى <input type="date" id="logT" class="srch" style="min-width:0"></label><button class="btn" data-pdf="log">PDF</button><button class="btn" data-xl="log">Excel</button></div>
       <div class="sheet"><table id="tLog"></table></div>
       <p class="note">كل دخول وخروج وإضافة وتعديل وحذف ونسخ احتياطي بيتسجل هنا تلقائي ومحدش يقدر يعدّل عليه من السيستم.</p>
+    </div>
+    <div id="st-enc" hidden>
+      <div class="card"><h3>مفتاح التشفير</h3>
+        <p class="note">ده المفتاح اللي كل بيانات السيستم متشفرة بيه. بيه تقدر تدخل كمالك من زرار <b>"الدخول بكود التشفير"</b> في شاشة الدخول حتى لو نسيت الباسورد، وتعمل باسورد جديد. احتفظ بيه في مكان آمن بره السيستم (ورقة أو خزنة باسوردات)، وماتبعتهوش لحد — أي حد معاه المفتاح ده يقدر يدخل كمالك ويقرا كل البيانات.</p>
+        <div class="addrow"><input type="password" id="encPw" placeholder="اكتب باسوردك علشان تشوف المفتاح" autocomplete="current-password"><button class="btn pri" id="encShow">عرض المفتاح</button></div>
+        <div id="encBox" hidden style="margin-top:14px"><div id="encKey" dir="ltr" style="font:700 18px/1.6 ui-monospace,Consolas,monospace;background:var(--head);border:1px dashed var(--brick);border-radius:8px;padding:14px;word-break:break-all;text-align:center;user-select:all"></div>
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" id="encCopy">نسخ</button><button class="btn" id="encDown">تحميل كملف</button><button class="btn" id="encHide">إخفاء</button></div></div>
+      </div>
     </div>
     <div id="st-bk" hidden>
       <div class="card"><h3>تحميل نسخة احتياطية مشفرة</h3><p class="note">النسخة فيها كل الشركات وأنواع الضرائب والتسجيل والسداد، ومتشفرة بكلمة سر انت بتحددها — من غيرها الملف ميتفتحش.</p>
@@ -268,8 +276,13 @@ try{
     <label>الاسم<input id="sN"></label><label>اسم الدخول<input id="sU" dir="ltr" autocomplete="username"></label><label>كلمة السر<input id="sP" type="password" autocomplete="new-password"></label><label>تأكيد كلمة السر<input id="sP2" type="password" autocomplete="new-password"></label><button class="btn pri" type="submit">إنشاء حساب المالك</button></form>
   <p id="gMsg" class="note">جاري التحميل…</p>
   <button class="btn ghost" id="gInst" hidden>تنزيل كـ App</button>
-  <button type="button" class="linkbtn" id="fpOpen">نسيت الباسورد؟</button>
+  <div style="display:flex;gap:14px;flex-wrap:wrap"><button type="button" class="linkbtn" id="fpOpen">نسيت الباسورد؟</button><button type="button" class="linkbtn" id="kdOpen">الدخول بكود التشفير</button></div>
 </div></div>
+<dialog id="kdDlg"><h3>الدخول بكود التشفير</h3>
+  <p class="note">اكتب مفتاح التشفير اللي في <b>الرقابة الداخلية ← التشفير</b>، وهتدخل كمالك. لو نسيت الباسورد، اكتب باسورد جديد تحت وهيتغير على طول.</p>
+  <div class="grid3" style="grid-template-columns:1fr"><label>مفتاح التشفير<input id="kdKey" dir="ltr" autocomplete="off" spellcheck="false" placeholder="XXXXXXXX-XXXXXXXX-…"></label>
+  <label>باسورد جديد للمالك (اختياري — 8 حروف على الأقل)<input type="password" id="kdP1" autocomplete="new-password"></label><label>تأكيد الباسورد الجديد<input type="password" id="kdP2" autocomplete="new-password"></label></div>
+  <div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" id="kdDo">دخول</button><button class="btn" id="kdClose">إغلاق</button></div><p class="note" id="kdMsg"></p></dialog>
 <dialog id="fpDlg"><h3>نسيت باسورد المالك</h3>
   <p class="note">الباسورد مش متخزن في أي مكان علشان التشفير، فمفيش حد يقدر يبعته. اللي هيحصل إن لينك هيوصلك على إيميل الاسترجاع تعمل منه باسورد جديد.</p>
   <b>1) ابعت اللينك</b><div class="addrow" style="margin:6px 0 14px"><input type="email" id="fpEmail" dir="ltr" placeholder="إيميل الاسترجاع"><button class="btn pri" id="fpSend">ابعت اللينك</button></div>
@@ -335,7 +348,7 @@ function applyPerms(){
   $$('.box[data-go]').forEach(b=>b.hidden=!can(b.dataset.go,'view'));
   $$('[data-pdf],[data-xl]').forEach(b=>{const k=b.dataset.pdf||b.dataset.xl;b.hidden=k==='log'?!can('sec','log'):!can(k,'export')});
   $('#setBtn').hidden=!can('set','edit');$('#secBtn').hidden=!anySec();
-  $$('[data-st]').forEach(b=>b.hidden=!can('sec',b.dataset.st==='bk'?'backup':b.dataset.st));
+  $$('[data-st]').forEach(b=>b.hidden=b.dataset.st==='enc'?!(me&&me.role==='owner'):!can('sec',b.dataset.st==='bk'?'backup':b.dataset.st));
 }
 let idleT=null;const IDLE=20*60*1000;
 function bumpIdle(){if(!me)return;clearTimeout(idleT);idleT=setTimeout(()=>logout('خروج تلقائي (عدم نشاط 20 دقيقة)'),IDLE)}
@@ -394,8 +407,8 @@ function startLog(){if(logUnsub||!me||!can('sec','log'))return;logUnsub=db.colle
 /* ---------- صفحة الرقابة ---------- */
 let st='users', uEdit=null;
 function secRender(){if(st==='log'||can('sec','log'))startLog();
-  const first=[['users','users'],['log','log'],['bk','backup']].find(([t,a])=>can('sec',a));if(!can('sec',st==='bk'?'backup':st)&&first)st=first[0];
-  $$('[data-st]').forEach(b=>b.setAttribute('aria-selected',b.dataset.st===st));['users','log','bk'].forEach(t=>$('#st-'+t).hidden=t!==st);
+  const first=[['users','users'],['log','log'],['bk','backup']].find(([t,a])=>can('sec',a));if(st==='enc'?!(me&&me.role==='owner'):!can('sec',st==='bk'?'backup':st)&&first)st=first[0];
+  $$('[data-st]').forEach(b=>b.setAttribute('aria-selected',b.dataset.st===st));['users','log','bk','enc'].forEach(t=>$('#st-'+t).hidden=t!==st);if(st!=='enc')encHide();
   if(st==='users'){usersRender();$('#recCard').hidden=!(me&&me.role==='owner');recLoad()}if(st==='log')logRender();if(st==='bk')fsStat()}
 function permGrid(p){$('#uPerms').innerHTML=`<thead><tr><th>الشاشة</th>${ALLA.map(a=>`<th>${ACT[a]}</th>`).join('')}</tr></thead><tbody>${PERMS.map(([k,l,acts])=>`<tr><td>${l}</td>${ALLA.map(a=>`<td>${acts.includes(a)?`<input type="checkbox" data-pk="${k}" data-pa="${a}" ${p&&p[k]&&p[k][a]?'checked':''}>`:''}</td>`).join('')}</tr>`).join('')}</tbody>`}
 function usersRender(){
@@ -489,6 +502,30 @@ $('#fpDo').onclick=async()=>{const em=$('#fpEmail').value.trim().toLowerCase(),p
   rawDek=ub64(rec.dek);mySec=rec.sec;DEK=await crypto.subtle.importKey('raw',rawDek,'AES-GCM',false,['encrypt','decrypt']);
   try{const w=await wrapFor(pw,mySec);const list=USERS.map(x=>x.id===owner.id?{...x,...w}:x);await saveUsers(list);USERS=list;rmClear();$('#fpDlg').close();
     await enter(list.find(x=>x.id===owner.id));logAct('استرجاع باسورد المالك','من إيميل الاسترجاع '+em);toast('الباسورد الجديد اتفعّل ✔ ادخل بيه بعد كده')}catch(err){$('#fpMsg').textContent=fbErr(err)}};
+
+/* ---------- مفتاح التشفير والدخول بيه ---------- */
+const keyHex=u8=>[...u8].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{8}/g).join('-');
+function parseKey(t){const c=String(t).trim();const h=c.replace(/[\s-]/g,'');if(/^[0-9a-f]{64}$/i.test(h))return Uint8Array.from(h.match(/../g),x=>parseInt(x,16));
+  try{const b=ub64(c.replace(/\s/g,''));if(b.length===32)return b}catch(e){}return null}
+function encHide(){$('#encBox').hidden=true;$('#encKey').textContent='';$('#encPw').value=''}
+$('#encShow').onclick=async()=>{if(!me||me.role!=='owner'||!rawDek)return;try{await unwrap(me,$('#encPw').value)}catch(e){toast('الباسورد غلط');return}
+  $('#encKey').textContent=keyHex(rawDek);$('#encBox').hidden=false;$('#encPw').value='';logAct('عرض مفتاح التشفير','')};
+$('#encHide').onclick=encHide;
+$('#encCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#encKey').textContent);toast('اتنسخ ✔')}catch(e){toast('مقدرتش أنسخ — حدده وانسخه بإيدك')}};
+$('#encDown').onclick=()=>{if(!downloads)return;downloads.save({filename:'WD-Taxes-encryption-key.txt',data:new Blob(['مفتاح تشفير سيستم الضرائب (WD-Taxes)\r\nاحتفظ بيه في مكان آمن ومتبعتهوش لحد.\r\n\r\n'+$('#encKey').textContent+'\r\n'],{type:'text/plain'})});logAct('تحميل مفتاح التشفير','')};
+$('#kdOpen').onclick=()=>{['#kdKey','#kdP1','#kdP2'].forEach(x=>$(x).value='');$('#kdMsg').textContent='';$('#kdDlg').showModal()};$('#kdClose').onclick=()=>$('#kdDlg').close();
+$('#kdDo').onclick=async()=>{const key=parseKey($('#kdKey').value),p1=$('#kdP1').value,p2=$('#kdP2').value;
+  if(!key){$('#kdMsg').textContent='المفتاح مش مكتوب صح — لازم يبقى 64 حرف/رقم (ممكن بالشرط).';return}
+  if(p1&&(p1.length<8||p1!==p2)){$('#kdMsg').textContent=p1.length<8?'الباسورد الجديد 8 حروف على الأقل.':'تأكيد الباسورد مش مطابق.';return}
+  if(Date.now()<lockUntil){$('#kdMsg').textContent='محاولات كتير غلط — استنى دقيقة.';return}
+  const owner=(USERS||[]).find(x=>x.role==='owner');if(!owner||!owner.secE){$('#kdMsg').textContent='مش لاقي حساب المالك.';return}
+  $('#kdMsg').textContent='جاري التحقق…';let k,sec;
+  try{k=await crypto.subtle.importKey('raw',key,'AES-GCM',false,['encrypt','decrypt']);const o=JSON.parse(tdc.decode(await aesD(k,{iv:owner.secE.iv,ct:owner.secE.e})));sec=o.sec;if(!sec)throw 0}
+  catch(e){fails++;if(fails>=5){lockUntil=Date.now()+60000;fails=0}$('#kdMsg').textContent='المفتاح غلط.';return}
+  try{await FB.signIn(feOf(owner),sec)}catch(err){$('#kdMsg').textContent=fbErr(err);return}
+  rawDek=key;mySec=sec;DEK=k;let u=owner;
+  if(p1){try{const w=await wrapFor(p1,sec);const list=USERS.map(x=>x.id===owner.id?{...x,...w}:x);await saveUsers(list);USERS=list;u=list.find(x=>x.id===owner.id);rmClear()}catch(err){$('#kdMsg').textContent=fbErr(err);return}}
+  $('#kdDlg').close();await enter(u);logAct('دخول بكود التشفير',p1?'مع تغيير باسورد المالك':'');if(p1)toast('الباسورد الجديد اتفعّل ✔')};
 
 /* ---------- النسخة الليلية على الجهاز ---------- */
 const FS_OK=typeof window.showDirectoryPicker==='function';
