@@ -205,6 +205,7 @@ try{
         <b>الشركات المسموحة</b> <span class="note">(لو مفيش اختيار = كل الشركات)</span><div id="uCos" class="chips"></div>
         <b>الصلاحيات</b><div class="sheet"><table id="uPerms"></table></div></div>
         <div class="acts" style="margin-top:12px"><button class="btn pri" id="uSave">حفظ المستخدم</button><button class="btn" id="uCancel" hidden>إلغاء التعديل</button></div></div>
+      <p class="note" id="uDiag" style="font-weight:700;color:var(--brick)"></p>
       <div class="sheet" style="margin-top:16px"><table id="uList"></table></div>
     </div>
     <div id="st-log" hidden>
@@ -337,6 +338,12 @@ const anySec=()=>can('sec','users')||can('sec','log')||can('sec','backup');
 const myCos=()=>me&&me.role!=='owner'&&Array.isArray(me.cos)&&me.cos.length?cfg.companies.filter(c=>me.cos.includes(c)):cfg.companies;
 async function logAct(a,d,co){if(!db||!DEK||!me)return;try{const t=Date.now();await db.collection('log').add({...await enc({t,u:me.u,n:me.name,co:co||company,a,d:d||''}),at:t})}catch(e){}}
 const rowDesc=r=>[r.type,perLbl(r.period,r.periodTo),fmt(r.amount),r.date,r.note].filter(Boolean).join(' | ');
+async function syncAdmins(force){if(!me||me.role!=='owner')return;const want=adminsOf(USERS||[]);
+  if(!force&&JSON.stringify(UDOC.admins||null)===JSON.stringify(want))return;
+  try{await saveUsers(USERS);toast('✔ اتسجلت صلاحيات المستخدمين في Firebase'+(want.length?' ('+want.length+' مسؤول)':''));secDiag()}catch(e){toast('مقدرتش أسجل صلاحيات المستخدمين في Firebase — '+fbErr(e))}}
+function secDiag(){const el=$('#uDiag');if(!el||!me)return;const ad=UDOC.admins;
+  if(me.role==='owner'){el.innerHTML='';el.textContent=ad?'صلاحيات المستخدمين متسجلة في Firebase ✔ ('+ad.length+' مسؤول)':'صلاحيات المستخدمين لسه مش متسجلة في Firebase.';const b=document.createElement('button');b.className='btn';b.style.marginInlineStart='8px';b.textContent='تسجيلها دلوقتي';b.onclick=()=>syncAdmins(true);el.appendChild(b);return}
+  el.textContent=ad&&ad.includes(feOf(me))?'':'⚠ حسابك لسه مش متسجل في Firebase كمسؤول مستخدمين، فالحفظ هيترفض. اطلب من المالك يدخل السيستم مرة (أو يدوس "تسجيلها دلوقتي" في شاشة المستخدمين).'}
 const adminsOf=list=>list.filter(x=>!x.deleted&&x.active!==false&&x.role!=='owner'&&x.perms&&x.perms.sec&&x.perms.sec.users).map(feOf).sort();
 async function saveUsers(list){const owner=list.find(x=>x.role==='owner');const ok=list.filter(x=>x.role==='owner'||(x.active!==false&&!x.deleted)).map(feOf);
   await db.doc('sec/users').set({v:3,owner:feOf(owner),ok,admins:adminsOf(list),users:list})}
@@ -376,7 +383,7 @@ function showGate(){$('#gate').hidden=false;
   if(!$('#fLogin').hidden)setTimeout(()=>$('#lU').focus(),50)}
 async function enter(u){me=u;startData();document.body.classList.remove('locked');$('#gate').hidden=true;fails=0;
   coOpts();applyPerms();bumpIdle();await refresh();if(view!=='home'&&!(view==='sec'?anySec():can(view,'view')))go('home');
-  if(u.role==='owner'&&JSON.stringify(UDOC.admins||null)!==JSON.stringify(adminsOf(USERS||[])))saveUsers(USERS).catch(()=>{});
+  if(u.role==='owner')syncAdmins(false);
   await logAct('دخول','');setTimeout(dailyBackup,4000);setTimeout(autoCheck,8000)}
 $('#fLogin').onsubmit=async e=>{e.preventDefault();
   if(Date.now()<lockUntil){$('#gMsg').textContent='محاولات كتير غلط — استنى دقيقة.';return}
@@ -413,7 +420,7 @@ let st='users', uEdit=null;
 function secRender(){if(st==='log'||can('sec','log'))startLog();
   const first=[['users','users'],['log','log'],['bk','backup']].find(([t,a])=>can('sec',a));if(st==='enc'?!(me&&me.role==='owner'):!can('sec',st==='bk'?'backup':st)&&first)st=first[0];
   $$('[data-st]').forEach(b=>b.setAttribute('aria-selected',b.dataset.st===st));['users','log','bk','enc'].forEach(t=>$('#st-'+t).hidden=t!==st);if(st!=='enc')encHide();
-  if(st==='users'){usersRender();$('#recCard').hidden=!(me&&me.role==='owner');recLoad()}if(st==='log')logRender();if(st==='bk')fsStat()}
+  if(st==='users'){usersRender();secDiag();$('#recCard').hidden=!(me&&me.role==='owner');recLoad()}if(st==='log')logRender();if(st==='bk')fsStat()}
 function permGrid(p){$('#uPerms').innerHTML=`<thead><tr><th>الشاشة</th>${ALLA.map(a=>`<th>${ACT[a]}</th>`).join('')}</tr></thead><tbody>${PERMS.map(([k,l,acts])=>`<tr><td>${l}</td>${ALLA.map(a=>`<td>${acts.includes(a)?`<input type="checkbox" data-pk="${k}" data-pa="${a}" ${p&&p[k]&&p[k][a]?'checked':''}>`:''}</td>`).join('')}</tr>`).join('')}</tbody>`}
 function usersRender(){
   if(!uEdit&&!$('#uPerms').innerHTML)permGrid({});
