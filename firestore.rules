@@ -2,7 +2,7 @@ rules_version = '2';
 // قواعد أمان سيستم الضرائب
 // - مفيش حد يقرا أو يكتب أي بيانات غير المستخدمين المفعّلين في السيستم.
 // - سجل الحركات: إضافة بس، محدش يقدر يعدّل أو يمسح منه.
-// - قائمة المستخدمين: المالك بس اللي يغيّر مين مفعّل.
+// - قائمة المستخدمين: المالك، أو اللي المالك اداه صلاحية "المستخدمين"، يضيف ويعدّل ويوقف مستخدمين.
 service cloud.firestore {
   match /databases/{database}/documents {
     function usersDoc() { return get(/databases/$(database)/documents/sec/users).data; }
@@ -15,8 +15,12 @@ service cloud.firestore {
         && request.resource.data.owner == request.auth.token.email
         && request.auth.token.email in request.resource.data.ok;
       allow update: if owner()
+        || (member() && request.auth.token.email in resource.data.get('admins', [])
+                     && request.resource.data.owner == resource.data.owner
+                     && request.resource.data.get('admins', []) == resource.data.get('admins', []))
         || (member() && request.resource.data.owner == resource.data.owner
-                     && request.resource.data.ok == resource.data.ok);
+                     && request.resource.data.ok == resource.data.ok
+                     && request.resource.data.get('admins', []) == resource.data.get('admins', []));
       allow delete: if false;
     }
 

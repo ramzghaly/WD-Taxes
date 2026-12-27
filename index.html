@@ -303,7 +303,7 @@ const openT=new Set(), openL=new Set();
 let db=null, assets=null, downloads=null, ed={reg:null,pay:null};
 let cfg={companies:[],types:DEF_TYPES.slice()}, L=[], P=[], view='home', rt='bal', company='', CS=null;
 try{const v=JSON.parse(localStorage.getItem('tax_cos')||'null');if(Array.isArray(v)&&v.length)CS=v.map(String)}catch(e){}
-const toast=t=>{const m=$('#msg');m.textContent=t;m.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>m.classList.remove('on'),2200)};
+const toast=t=>{const m=$('#msg');m.textContent=t;m.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>m.classList.remove('on'),String(t).length>45?7000:2200)};
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const mLbl=p=>{if(!p)return'';const[y,m]=p.split('-');return (MN[+m-1]||m)+' '+y};
 const perLbl=(p,p2)=>p2&&p2!==p?mLbl(p)+' - '+mLbl(p2):mLbl(p);
@@ -337,12 +337,15 @@ const anySec=()=>can('sec','users')||can('sec','log')||can('sec','backup');
 const myCos=()=>me&&me.role!=='owner'&&Array.isArray(me.cos)&&me.cos.length?cfg.companies.filter(c=>me.cos.includes(c)):cfg.companies;
 async function logAct(a,d,co){if(!db||!DEK||!me)return;try{const t=Date.now();await db.collection('log').add({...await enc({t,u:me.u,n:me.name,co:co||company,a,d:d||''}),at:t})}catch(e){}}
 const rowDesc=r=>[r.type,perLbl(r.period,r.periodTo),fmt(r.amount),r.date,r.note].filter(Boolean).join(' | ');
+const adminsOf=list=>list.filter(x=>!x.deleted&&x.active!==false&&x.role!=='owner'&&x.perms&&x.perms.sec&&x.perms.sec.users).map(feOf).sort();
 async function saveUsers(list){const owner=list.find(x=>x.role==='owner');const ok=list.filter(x=>x.role==='owner'||(x.active!==false&&!x.deleted)).map(feOf);
-  await db.doc('sec/users').set({v:2,owner:feOf(owner),ok,users:list})}
+  await db.doc('sec/users').set({v:3,owner:feOf(owner),ok,admins:adminsOf(list),users:list})}
 async function wrapFor(pass,secret){const salt=rnd(16);const w=await aesE(await kek(pass,salt),te.encode(JSON.stringify({dek:b64(rawDek),sec:secret})));return{salt:b64(salt),wrap:w}}
 async function unwrap(u,pass){const b=JSON.parse(tdc.decode(await aesD(await kek(pass,ub64(u.salt)),u.wrap)));return{dek:ub64(b.dek),sec:b.sec}}
 const newSecret=()=>'Tx'+b64(rnd(24));
-function fbErr(e){const c=(e&&e.code)||'';return c==='auth/network-request-failed'?'مفيش اتصال بالإنترنت أو الشبكة حاجبة Firebase.':c==='auth/email-already-in-use'?'الحساب ده موجود في Firebase Authentication — امسحه من Firebase Console ← Authentication وجرب تاني.':c==='auth/operation-not-allowed'?'لازم تفعّل Email/Password من Firebase Console ← Authentication.':c==='permission-denied'?'Firebase رفض العملية — اتأكد إن قواعد الأمان (Rules) اتنشرت.':(e&&e.message)||'حصلت مشكلة'}
+function fbErr(e){if(e===0||e===undefined)return'مالكش صلاحية على العملية دي';const c=(e&&e.code)||'',m=(e&&e.message)||'';
+  const M={'auth/network-request-failed':'مفيش اتصال بالإنترنت أو الشبكة حاجبة Firebase.','auth/email-already-in-use':'الحساب ده موجود في Firebase Authentication.','auth/operation-not-allowed':'لازم تفعّل Email/Password من Firebase Console ← Authentication.','auth/too-many-requests':'محاولات كتير — Firebase قفل مؤقتًا، استنى شوية.','auth/invalid-credential':'بيانات الدخول غلط.','permission-denied':'Firebase رفض العملية (permission-denied) — يا إما قواعد الأمان مش متحدثة، يا إما المستخدم ده مالوش الصلاحية دي.','unavailable':'Firebase مش متاح دلوقتي — اتأكد من النت وجرب تاني.','resource-exhausted':'وصلت لحد الاستخدام المجاني في Firebase النهارده.','deadline-exceeded':'العملية أخدت وقت طويل — جرب تاني.'};
+  return (M[c]||m||'حصلت مشكلة')+(c?' ['+c+']':'')}
 function applyPerms(){
   $('#who').textContent=me?me.name+(me.role==='owner'?' (المالك)':''):'—';
   $$('.box[data-go]').forEach(b=>b.hidden=!can(b.dataset.go,'view'));
@@ -373,6 +376,7 @@ function showGate(){$('#gate').hidden=false;
   if(!$('#fLogin').hidden)setTimeout(()=>$('#lU').focus(),50)}
 async function enter(u){me=u;startData();document.body.classList.remove('locked');$('#gate').hidden=true;fails=0;
   coOpts();applyPerms();bumpIdle();await refresh();if(view!=='home'&&!(view==='sec'?anySec():can(view,'view')))go('home');
+  if(u.role==='owner'&&JSON.stringify(UDOC.admins||null)!==JSON.stringify(adminsOf(USERS||[])))saveUsers(USERS).catch(()=>{});
   await logAct('دخول','');setTimeout(dailyBackup,4000);setTimeout(autoCheck,8000)}
 $('#fLogin').onsubmit=async e=>{e.preventDefault();
   if(Date.now()<lockUntil){$('#gMsg').textContent='محاولات كتير غلط — استنى دقيقة.';return}
@@ -426,6 +430,9 @@ $('#uSave').onclick=async()=>{
   if((!uEdit||pw)&&pw.length<8){toast('كلمة السر 8 حروف على الأقل');return}
   const perms={};$$('#uPerms input:checked').forEach(i=>{(perms[i.dataset.pk]=perms[i.dataset.pk]||{})[i.dataset.pa]=true});
   const cos=$$('#uCos input:checked').map(i=>i.value);
+  if(me.role!=='owner'){const had=!!(uEdit&&uEdit.perms&&uEdit.perms.sec&&uEdit.perms.sec.users),will=!!(perms.sec&&perms.sec.users);
+    if(had!==will||(had&&!$('#uActive').checked)){toast('صلاحية "المستخدمين" المالك بس اللي يديها أو يشيلها');return}
+    if(uEdit&&uEdit.role==='owner'){toast('المالك بس اللي يعدّل حسابه');return}}
   const base=uEdit||gone,isOwn=base&&base.role==='owner';let u=base?{...base,fe:feOf(base),u:un,name:n,perms:isOwn?{}:perms,cos:isOwn?[]:cos,active:isOwn?true:$('#uActive').checked,deleted:false}:{id:'u'+Date.now(),u:un,name:n,role:'user',active:$('#uActive').checked,perms,cos,created:Date.now()};
   let secret=null;
   if(base){const o=base.secE&&await dec('se'+base.id,base.secE);secret=o&&o.sec;if(!secret&&pw){toast('مقدرتش أفك مفتاح المستخدم ده');return}}
@@ -434,7 +441,7 @@ $('#uSave').onclick=async()=>{
     u.fe=fe;u.secE=await enc({sec:secret})}
   if(pw)u={...u,...await wrapFor(pw,secret)};
   const list=base?USERS.map(x=>x.id===u.id?u:x):[...USERS,u];
-  try{await saveUsers(list);USERS=list;toast('اتحفظ ✔');logAct(base&&!gone?'تعديل مستخدم':'إضافة مستخدم',`${n} (${un})${base&&base.u!==un?' — اسم الدخول اتغير من '+base.u:''}${pw&&uEdit?' — تغيير كلمة السر':''}${u.active===false?' — موقوف':''}`);if(me&&u.id===me.id){me=u;applyPerms()}uReset()}catch(e){toast('مقدرتش أحفظ')}};
+  try{await saveUsers(list);USERS=list;toast('اتحفظ ✔');logAct(base&&!gone?'تعديل مستخدم':'إضافة مستخدم',`${n} (${un})${base&&base.u!==un?' — اسم الدخول اتغير من '+base.u:''}${pw&&uEdit?' — تغيير كلمة السر':''}${u.active===false?' — موقوف':''}`);if(me&&u.id===me.id){me=u;applyPerms()}uReset()}catch(e){toast('مقدرتش أحفظ — '+fbErr(e))}};
 function logRender(){
   const q=$('#logQ').value.trim().toLowerCase(),f=$('#logF').value,t=$('#logT').value;
   const all=LOG.slice().sort((a,b)=>b.t-a.t);
@@ -470,7 +477,7 @@ async function applyBackup(src){
     for(const x of pending.L){const{id,...b}=x;await db.collection('liabilities').doc(id).set(await enc(b))}
     for(const x of pending.P){const{id,...b}=x;await db.collection('payments').doc(id).set(await enc(b))}
     if(pending.cfg)await db.doc('settings/main').set(await enc({companies:pending.cfg.companies||[],types:pending.cfg.types||DEF_TYPES}));
-    await logAct('استعادة نسخة احتياطية',`${src} — ${pending.L.length} تسجيل، ${pending.P.length} سداد`);toast('اتسترجعت ✔');pending=null;$('#bkInfo').innerHTML=''}catch(e){toast('الاستعادة ما كملتش')}}
+    await logAct('استعادة نسخة احتياطية',`${src} — ${pending.L.length} تسجيل، ${pending.P.length} سداد`);toast('اتسترجعت ✔');pending=null;$('#bkInfo').innerHTML=''}catch(e){toast('الاستعادة ما كملتش — '+fbErr(e))}}
 async function dailyBackup(){
   if(!me||!db||!loaded.L||!loaded.P)return;const id=today();
   try{const s=await db.doc('backups/'+id).get();if(s.exists)return;
@@ -605,7 +612,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-frm]
   const row=(kind==='pay'?P:L).find(x=>x.id===b.dataset.id);if(!row)return;const f=(row.files||[]).find(x=>x.id===b.dataset.fid);b.disabled=true;
   try{const{id:_i,...body}=row;await db.collection(kind==='pay'?'payments':'liabilities').doc(row.id).set(await enc({...body,files:(row.files||[]).filter(x=>x.id!==b.dataset.fid)}));
     try{const m=await db.doc('files/'+b.dataset.fid).get();const n=m.exists?(m.data().n||0):0;for(let i=0;i<n;i++)await db.doc('fchunks/'+b.dataset.fid+'_'+i).delete();await db.doc('files/'+b.dataset.fid).delete()}catch(x){}
-    toast('اتلغى المرفق ✔');logAct('إلغاء مرفق',(kind==='pay'?'سداد: ':'تسجيل: ')+rowDesc(row)+' | '+(f&&f.name||''),row.company)}catch(err){b.disabled=false;toast('مقدرتش ألغي المرفق')}},true);
+    toast('اتلغى المرفق ✔');logAct('إلغاء مرفق',(kind==='pay'?'سداد: ':'تسجيل: ')+rowDesc(row)+' | '+(f&&f.name||''),row.company)}catch(err){b.disabled=false;toast('مقدرتش ألغي المرفق — '+fbErr(err))}},true);
 const fLink=(x,i)=>`<a href="#" data-file="${esc(x.id)}" data-fname="${esc(x.name||'')}">${esc(x.name||('مرفق '+(i+1)))}</a>`;
 function filesCell(r,kind){const ce=DEK&&can(kind,'edit');const f=(r.files||[]).map((x,i)=>`<span class="fitem">${fLink(x,i)}${ce?`<button class="fx" data-frm="${kind}" data-id="${esc(r.id)}" data-fid="${esc(x.id)}" title="إلغاء المرفق" aria-label="إلغاء المرفق">✕</button>`:''}</span>`).join('');
   const up=DEK&&can(kind,'edit')?`<label class="fbtn">+ إرفاق<input type="file" data-up="${kind}" data-id="${esc(r.id)}"></label>`:'';return `<span class="files">${f}</span>${up}`}
@@ -731,7 +738,7 @@ document.addEventListener('click',async e=>{
       $('#n_amt').value='';$('#n_note').value='';$('#n_file').value='';$('#n_fn').textContent='';
       const nm=kind==='pay'?'سداد ضريبة':'تسجيل ضريبة';
       if(old){if(!can(kind,'edit'))throw 0;ed[kind]=null;await col.doc(eid).set(await enc(doc));toast('اتعدل ✔');render();logAct('تعديل '+nm,'قبل: '+rowDesc(old)+'  ←  بعد: '+rowDesc(doc),doc.company)}
-      else{if(!can(kind,'add'))throw 0;await col.add(await enc(doc));toast('اتسجل ✔');logAct('إضافة '+nm,rowDesc(doc)+(files.length?' | مرفق: '+files.map(f=>f.name).join('، '):''),doc.company)}}catch(err){toast('حصلت مشكلة في الحفظ');a.disabled=false}
+      else{if(!can(kind,'add'))throw 0;await col.add(await enc(doc));toast('اتسجل ✔');logAct('إضافة '+nm,rowDesc(doc)+(files.length?' | مرفق: '+files.map(f=>f.name).join('، '):''),doc.company)}}catch(err){toast('حصلت مشكلة في الحفظ — '+fbErr(err));a.disabled=false}
     return}
   const ce=e.target.closest('[data-cancel]');if(ce){ed[ce.dataset.cancel]=null;['n_amt','n_note','n_per','n_per2','n_liab'].forEach(k=>{const el=document.getElementById(k);if(el)el.value=''});render();return}
   const ee=e.target.closest('[data-edit]');if(ee){const kind=ee.dataset.edit,row=(kind==='pay'?P:L).find(x=>x.id===ee.dataset.id);if(!row)return;ed[kind]=row.id;
@@ -744,7 +751,7 @@ document.addEventListener('click',async e=>{
     if(d.dataset.sure!=='1'){d.dataset.sure='1';d.textContent='متأكد؟';setTimeout(()=>{d.dataset.sure='';d.textContent='حذف'},3000);return}
     if(!can(d.dataset.del,'del')){toast('مالكش صلاحية حذف');return}
     const dr=(d.dataset.del==='pay'?P:L).find(x=>x.id===d.dataset.id);
-    try{await db.collection(d.dataset.del==='pay'?'payments':'liabilities').doc(d.dataset.id).delete();toast('اتمسح');logAct('حذف '+(d.dataset.del==='pay'?'سداد ضريبة':'تسجيل ضريبة'),dr?rowDesc(dr):'',dr&&dr.company)}catch(err){toast('مقدرتش أمسح')}return}
+    try{await db.collection(d.dataset.del==='pay'?'payments':'liabilities').doc(d.dataset.id).delete();toast('اتمسح');logAct('حذف '+(d.dataset.del==='pay'?'سداد ضريبة':'تسجيل ضريبة'),dr?rowDesc(dr):'',dr&&dr.company)}catch(err){toast('مقدرتش أمسح — '+fbErr(err))}return}
   const tg=e.target.closest('[data-tg]');if(tg&&!e.target.closest('a')){const k=tg.dataset.tg;openT.has(k)?openT.delete(k):openT.add(k);report();return}
   const tl=e.target.closest('[data-tl]');if(tl&&!e.target.closest('a')){const k=tl.dataset.tl;openL.has(k)?openL.delete(k):openL.add(k);report();return}
   const pp=e.target.closest('[data-pop]');if(pp){const pop=$('#pop'),kind=pop.dataset.kind,col=pop.dataset.col;
@@ -761,11 +768,11 @@ document.addEventListener('click',async e=>{
   const sb=e.target.closest('[data-st]');if(sb){st=sb.dataset.st;secRender();return}
   const ue=e.target.closest('[data-ue]');if(ue){const u=USERS.find(x=>x.id===ue.dataset.ue);if(!u)return;uEdit=u;$('#uTitle').textContent='تعديل: '+u.name;$('#uName').value=u.name;$('#uU').value=u.u;$('#uU').disabled=false;$('#uPermsWrap').hidden=u.role==='owner';$('#uP').value='';$('#uP').placeholder='سيبها فاضية لو مش هتغيرها';$('#uActive').checked=u.active!==false;$('#uCancel').hidden=false;permGrid(u.perms||{});usersRender();$('#uTitle').scrollIntoView({behavior:'smooth'});return}
   const ud=e.target.closest('[data-ud]');if(ud){if(ud.dataset.sure!=='1'){ud.dataset.sure='1';ud.textContent='متأكد؟';setTimeout(()=>{ud.dataset.sure='';ud.textContent='حذف'},3000);return}
-    const u=USERS.find(x=>x.id===ud.dataset.ud);if(!u||u.role==='owner')return;const list=USERS.map(x=>x.id===u.id?{...x,deleted:true,active:false,perms:{}}:x);try{await saveUsers(list);USERS=list;usersRender();logAct('حذف مستخدم',u.name+' ('+u.u+')')}catch(err){toast('مقدرتش أمسح')}return}
+    const u=USERS.find(x=>x.id===ud.dataset.ud);if(!u||u.role==='owner')return;if(me.role!=='owner'&&u.perms&&u.perms.sec&&u.perms.sec.users){toast('المستخدم ده عنده صلاحية "المستخدمين" — المالك بس اللي يمسحه');return}const list=USERS.map(x=>x.id===u.id?{...x,deleted:true,active:false,perms:{}}:x);try{await saveUsers(list);USERS=list;usersRender();logAct('حذف مستخدم',u.name+' ('+u.u+')')}catch(err){toast('مقدرتش أمسح — '+fbErr(err))}return}
 });
 document.addEventListener('change',async e=>{
   const u=e.target.closest('[data-up]');if(u&&u.files[0]){const kind=u.dataset.up,id=u.dataset.id,src=kind==='pay'?P:L,row=src.find(x=>x.id===id);if(!row)return;
-    try{toast('جاري الرفع…');const f=await upload(u.files[0]);const{id:_i,...body}=row;await db.collection(kind==='pay'?'payments':'liabilities').doc(id).set(await enc({...body,files:[...(row.files||[]),f]}));toast('اترفع ✔');logAct('إرفاق ملف',(kind==='pay'?'سداد: ':'تسجيل: ')+rowDesc(row)+' | '+f.name,row.company)}catch(err){toast('الرفع ما نجحش')}}
+    try{toast('جاري الرفع…');const f=await upload(u.files[0]);const{id:_i,...body}=row;await db.collection(kind==='pay'?'payments':'liabilities').doc(id).set(await enc({...body,files:[...(row.files||[]),f]}));toast('اترفع ✔');logAct('إرفاق ملف',(kind==='pay'?'سداد: ':'تسجيل: ')+rowDesc(row)+' | '+f.name,row.company)}catch(err){toast('الرفع ما نجحش — '+fbErr(err))}}
 });
 
 $('#home').onclick=()=>go('home');
@@ -777,7 +784,7 @@ function dlgList(){$('#lCo').innerHTML=cfg.companies.map(c=>`<div><span>${esc(c)
   $('#lTy').innerHTML=cfg.types.map(c=>`<div><span>${esc(c)}</span><button class="x" data-rmty="${esc(c)}">حذف</button></div>`).join('')}
 $('#secBtn').onclick=()=>go('sec');
 $('#setBtn').onclick=()=>{dlgList();$('#dlg').showModal()};$('#cDlg').onclick=()=>$('#dlg').close();
-async function saveCfg(a,d){if(!db||!DEK||!can('set','edit')){toast('مالكش صلاحية');return}try{await db.doc('settings/main').set(await enc({companies:cfg.companies,types:cfg.types}));logAct(a,d)}catch(e){toast('مقدرتش أحفظ الإعدادات')}dlgList();render()}
+async function saveCfg(a,d){if(!db||!DEK||!can('set','edit')){toast('مالكش صلاحية');return}try{await db.doc('settings/main').set(await enc({companies:cfg.companies,types:cfg.types}));logAct(a,d)}catch(e){toast('مقدرتش أحفظ الإعدادات — '+fbErr(e))}dlgList();render()}
 $('#aCo').onclick=async()=>{const v=$('#nCo').value.trim();if(!v||cfg.companies.includes(v))return;cfg.companies.push(v);$('#nCo').value='';await saveCfg('إضافة شركة',v)};
 $('#aTy').onclick=async()=>{const v=$('#nTy').value.trim();if(!v||cfg.types.includes(v))return;cfg.types.push(v);$('#nTy').value='';await saveCfg('إضافة نوع ضريبة',v)};
 
@@ -818,7 +825,7 @@ async function ovAction(a,btn){
       const out=XLSX.write(wb,{bookType:'xlsx',type:'array'});
       await downloads.save({filename:fname()+'.xlsx',data:new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})})}
     logAct('تصدير '+(a==='pdf'?'PDF':'Excel'),TT[ovKind]);
-  }catch(e){toast('التحميل ما كملش')}
+  }catch(e){toast('التحميل ما كملش — '+fbErr(e))}
   btn.disabled=false;btn.textContent=old}
 
 function openPop(kind,col,btn){
